@@ -1,0 +1,116 @@
+'use strict';
+const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
+const path = require('path');
+const fs = require('fs');
+
+let win = null;
+const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
+
+function readSettings() {
+  try { return JSON.parse(fs.readFileSync(settingsFile(), 'utf8')); } catch (e) { return {}; }
+}
+function writeSettings(obj) {
+  try { fs.mkdirSync(path.dirname(settingsFile()), { recursive: true }); fs.writeFileSync(settingsFile(), JSON.stringify(obj, null, 2)); } catch (e) { /* ignore */ }
+}
+
+const send = (action) => { if (win && !win.isDestroyed()) win.webContents.send('menu', action); };
+
+function buildMenu() {
+  const template = [
+    { label: '&File', submenu: [
+      { id: 'open', label: '&Open...', accelerator: 'CmdOrCtrl+O', click: () => send('open') },
+      { id: 'save', label: '&Save...', accelerator: 'CmdOrCtrl+S', enabled: false, click: () => send('save') },
+      { type: 'separator' },
+      { label: 'E&xit', click: () => app.quit() },
+    ] },
+    { label: '&Options', submenu: [
+      { id: 'prefs', label: '&Preferences...', click: () => send('preferences') },
+    ] },
+    { label: '&Search', submenu: [
+      { id: 'psearch', label: '&Player Search...', accelerator: 'CmdOrCtrl+F', enabled: false, click: () => send('playerSearch') },
+      { id: 'tsearch', label: '&Team Search...', accelerator: 'CmdOrCtrl+T', enabled: false, click: () => send('teamSearch') },
+    ] },
+    { label: '&Help', submenu: [
+      { label: '&About CM Scout', click: () => send('about') },
+    ] },
+  ];
+  Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+}
+
+function createWindow() {
+  const s = readSettings();
+  const b = s.bounds || {};
+  win = new BrowserWindow({
+    width: b.width || 1110, height: b.height || 760, x: b.x, y: b.y, minWidth: 700, minHeight: 450,
+    title: 'CM Scout', backgroundColor: '#ffffff',
+    icon: path.join(__dirname, 'build', 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  if (s.maximized) win.maximize();
+  buildMenu();
+  win.loadFile(path.join(__dirname, 'src', 'renderer', 'index.html'));
+  win.webContents.setWindowOpenHandler(({ url }) => { shell.openExternal(url); return { action: 'deny' }; });
+  const saveBounds = () => {
+    const cur = readSettings();
+    cur.maximized = win.isMaximized();
+    if (!win.isMaximized() && !win.isMinimized()) cur.bounds = win.getBounds();
+    writeSettings(cur);
+  };
+  win.on('close', saveBounds);
+  win.on('closed', () => { win = null; });
+}
+
+// ---------------------------------------------------------------- IPC
+ipcMain.handle('settings:get', () => readSettings());
+ipcMain.handle('settings:set', (_e, patch) => { const cur = { ...readSettings(), ...patch }; writeSettings(cur); return cur; });
+
+ipcMain.handle('state', (_e, st) => {
+  const menu = Menu.getApplicationMenu();
+  if (!menu) return;
+  const set = (id, en) => { const it = menu.getMenuItemById(id); if (it) it.enabled = en; };
+  set('save', !!st.hasResults); set('psearch', !!st.hasDb); set('tsearch', !!st.hasDb);
+});
+
+ipcMain.handle('open-save', async (_e, initialDir) => {
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Open a Saved Game', defaultPath: initialDir || undefined, properties: ['openFile'],
+    filters: [{ name: 'CM 01/02 saved games (*.sav)', extensions: ['sav'] }, { name: 'All files (*.*)', extensions: ['*'] }],
+  });
+  if (r.canceled || !r.filePaths.length) return null;
+  const file = r.filePaths[0];
+  try {
+    return { path: file, name: path.basename(file), dir: path.dirname(file), data: fs.readFileSync(file) };
+  } catch (e) {
+    return { error: e.message, path: file };
+  }
+});
+
+ipcMain.handle('save-dialog', async (_e, { dir }) => {
+  const r = await dialog.showSaveDialog(win, {
+    title: 'Save a Scout List', defaultPath: dir ? path.join(dir, 'scoutlist.pls') : 'scoutlist.pls',
+    filters: [{ name: 'CM 01/02 scout list (*.pls)', extensions: ['pls'] }, { name: 'Comma separated values (*.csv)', extensions: ['csv'] },
+      { name: 'Text file (*.txt)', extensions: ['txt'] }],
+  });
+  return r.canceled ? null : r.filePath;
+});
+
+ipcMain.handle('write-file', (_e, { file, data, encoding }) => {
+  try {
+    fs.writeFileSync(file, typeof data === 'string' ? Buffer.from(data, encoding || 'latin1') : Buffer.from(data));
+    return { ok: true };
+  } catch (e) { return { ok: false, error: e.message }; }
+});
+
+ipcMain.handle('choose-dir', async (_e, initial) => {
+  const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'], defaultPath: initial || undefined });
+  return r.canceled ? null : r.filePaths[0];
+});
+
+ipcMain.handle('message', (_e, { type, title, message }) =>
+  dialog.showMessageBox(win, { type: type || 'info', title: title || 'CM Scout', message, buttons: ['OK'] }).then(() => true));
+
+app.whenReady().then(() => {
+  createWindow();
+  app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(); });
+});
+app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });

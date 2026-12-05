@@ -1,0 +1,41 @@
+{
+  "name": "cm-scout",
+  "productName": "CM Scout",
+  "version": "3.0.0",
+  "description": "CM Scout - scouting tool for Championship Manager 01/02 saved games (Electron port of CM Scout 2.00 by Michael Nygreen)",
+  "main": "main.js",
+  "author": "Port of CM Scout 2.00 (original by Michael Nygreen)",
+  "license": "MIT",
+  "scripts": {
+    "bundle": "esbuild src/core/index.js --bundle --format=iife --global-name=CM --outfile=src/renderer/core.bundle.js",
+    "start": "npm run bundle && electron .",
+    "test": "node --test test/core.test.js",
+    "dist": "npm run bundle && electron-builder --win portable nsis",
+    "dist:dir": "npm run bundle && electron-builder --win dir"
+  },
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8",
+    "esbuild": "^0.24.0"
+  },
+  "build": {
+    "appId": "net.cmscout.electron",
+    "productName": "CM Scout",
+    "directories": { "output": "dist" },
+    "files": [
+      "main.js",
+      "preload.js",
+      "package.json",
+      "build/icon.png",
+      "src/core/**/*",
+      "src/renderer/**/*"
+    ],
+    "win": {
+      "target": ["portable", "nsis"],
+      "icon": "build/icon.ico",
+      "signAndEditExecutable": false
+    },
+    "portable": { "artifactName": "CMScout-${version}-portable.exe" },
+    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "artifactName": "CMScout-${version}-setup.exe" }
+  }
+}
