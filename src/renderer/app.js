@@ -19,7 +19,7 @@
       else if (v === true) e.setAttribute(k, '');
       else if (v !== false && v != null) e.setAttribute(k, v);
     }
-    for (const kid of kids.flat()) if (kid != null) e.append(kid.nodeType ? kid : document.createTextNode(kid));
+    for (const kid of kids.flat(Infinity)) if (kid != null) e.append(kid.nodeType ? kid : document.createTextNode(kid));
     return e;
   }
   const tick = () => new Promise((r) => setTimeout(r, 0));
@@ -150,7 +150,12 @@
       if (top < sc.scrollTop) sc.scrollTop = top;
       else if (bottom > sc.scrollTop + sc.clientHeight) sc.scrollTop = bottom - sc.clientHeight;
     }
-    renderRows(true);
+    const host = $('gridRows');
+    const ok = host.children.length && i >= lastFirst && i <= lastLast;
+    if (ok) {
+      const old = host.querySelector('.row.sel'); if (old) old.classList.remove('sel');
+      const cur = host.querySelector(`.row[data-i="${i}"]`); if (cur) cur.classList.add('sel');
+    } else renderRows(true);
   }
 
   function setRows(rows) {
@@ -162,8 +167,13 @@
 
   $('gridScroll').addEventListener('scroll', () => renderRows(false));
   window.addEventListener('resize', () => renderRows(true));
-  $('gridRows').addEventListener('mousedown', (ev) => { const r = ev.target.closest('.row'); if (r) { select(Number(r.dataset.i), false); $('grid').focus(); } });
-  $('gridRows').addEventListener('dblclick', (ev) => { const r = ev.target.closest('.row'); if (r) showPlayer(state.rows[Number(r.dataset.i)]); });
+  $('gridRows').addEventListener('mousedown', (ev) => {
+    const r = ev.target.closest('.row');
+    if (!r || ev.button !== 0) return;
+    const i = Number(r.dataset.i);
+    select(i, false); $('grid').focus();
+    if (ev.detail >= 2) { ev.preventDefault(); showPlayer(state.rows[i]); }
+  });
   let typeBuf = '', typeTimer = null;
   $('grid').addEventListener('keydown', (ev) => {
     const page = Math.floor($('gridScroll').clientHeight / ROW_H) - 1;
@@ -379,69 +389,113 @@
     } });
   }
 
-  // ---- Player details
-  const money = (n) => '£' + Number(n).toLocaleString();
+  // ---- Player details (4 tabs, like the original CM Scout window)
+  let numLocale;
+  const money = (n) => '£' + Number(n).toLocaleString(numLocale || undefined, { maximumFractionDigits: 0 });
+
   function showPlayer(st) {
     if (!st || !st.Player) return;
     const gd = state.db.gameDate, p = st.Player;
     if (!p.scouted) scout.scoutPlayer(st);
-    const nm = C.nameText(st);
-    const full = `${st.FirstName ? st.FirstName.Name : ''} ${st.SecondName ? st.SecondName.Name : ''}`.trim();
-    const head = (st.CommonName && st.CommonName.Name) ? st.CommonName.Name : full;
+    const first = st.FirstName ? st.FirstName.Name : '', second = st.SecondName ? st.SecondName.Name : '';
+    let title = `${first} ${second}`.trim();
+    let caption = (st.CommonName && st.CommonName.Name !== '') ? st.CommonName.Name : title;
+    if (st.ClubJob) { caption += ` (${st.ClubJob.ShortName})`; title += ` (${st.ClubJob.Name})`; }
     let born = `Born ${cm.cmDateToString(st.DateOfBirth)} (Age ${cm.cmAge(gd, st.DateOfBirth)}). ${st.Nation ? st.Nation.Nationality : ''}`;
-    if (st.IntApps > 0) born += ` (${st.IntApps} ${st.IntApps === 1 ? 'cap' : 'caps'}${st.IntGoals > 0 ? `/${st.IntGoals} ${st.IntGoals === 1 ? 'goal' : 'goals'}` : ''})`;
+    if (st.IntApps > 0) {
+      born += ` (${st.IntApps} ${st.IntApps === 1 ? 'cap' : 'caps'}`;
+      if (st.IntGoals > 0) born += `/${st.IntGoals} ${st.IntGoals === 1 ? 'goal' : 'goals'}`;
+      born += ')';
+    }
     born += '.';
-    const kv = (k, v, cls) => el('div', { class: 'kv' }, el('span', { text: k }), el('b', { class: cls || '', text: String(v) }));
-    const lvl = (v) => (v >= 15 ? 'v-high' : v <= 5 ? 'v-low' : '');
-    const grp = (title, items) => el('div', { class: 'pBox' }, el('h4', { text: title }), items.map(([k, v]) => kv(k, v, lvl(v))));
-    const technical = [['Corners', p.Corners], ['Crossing', p.Crossing], ['Dribbling', p.Dribbling], ['Finishing', p.Finishing], ['Handling', p.Handling],
-      ['Heading', p.Heading], ['Long Shots', p.LongShots], ['Marking', p.Marking], ['One On Ones', p.OneOnOnes], ['Passing', p.Passing], ['Penalties', p.Penalties],
-      ['Reflexes', p.Reflexes], ['Set Pieces', p.FreeKicks], ['Tackling', p.Tackling], ['Technique', p.Technique], ['Throw Ins', p.ThrowIns], ['Left Foot', p.LeftFoot], ['Right Foot', p.RightFoot]];
-    const mental = [['Adaptability', st.Adaptability], ['Aggression', p.Aggression], ['Ambition', st.Ambition], ['Anticipation', p.Anticipation], ['Bravery', p.Bravery],
-      ['Consistency', p.Consistency], ['Creativity', p.Vision], ['Decisions', p.Decisions], ['Determination', st.Determination], ['Dirtiness', p.Dirtiness], ['Flair', p.Flair],
-      ['Important Matches', p.ImportantMatches], ['Influence', p.Leadership], ['Loyalty', st.Loyality], ['Off The Ball', p.Movement], ['Positioning', p.Positioning],
-      ['Pressure', st.Pressure], ['Professionalism', st.Professionalism], ['Sportsmanship', st.Sportsmanship], ['Teamwork', p.Teamwork], ['Temperament', st.Temperament], ['Work Rate', p.WorkRate]];
-    const physical = [['Acceleration', p.Acceleration], ['Agility', p.Agility], ['Balance', p.Balance], ['Injury Proneness', p.InjuryProneness], ['Jumping', p.Jumping],
-      ['Natural Fitness', p.NaturalFitness], ['Pace', p.PlayerPace], ['Stamina', p.Stamina], ['Strength', p.Strength], ['Versatility', p.Versatility], ['Morale', p.PlayerMorale]];
-    const ratings = el('div', { class: 'pBox' }, el('h4', { text: 'Ratings' }), kv('Ability', p.CurrentAbility), kv('Potential Ability', p.PotentialAbility),
-      kv('Home Reputation', p.HomeReputation), kv('Current Reputation', p.CurrentReputation), kv('World Reputation', p.WorldReputation), kv('Value', money(st.Value)));
+
+    // ---- Profile / Hidden: three columns of "label ..... value"
+    const kv = (k, v) => (k === null ? el('div', { class: 'pk gap' }) : el('div', { class: 'pk' }, el('span', { text: k }), el('span', { class: 'pv', text: String(v) })));
+    const column = (rows, extra) => el('div', { class: 'pcol' + (extra ? ' ' + extra : '') }, rows.map((r) => (r ? kv(r[0], r[1]) : kv(null))));
+    const profile = el('div', { class: 'pcols' },
+      column([['Acceleration:', p.Acceleration], ['Aggression:', p.Aggression], ['Agility:', p.Agility], ['Anticipation:', p.Anticipation], ['Balance:', p.Balance],
+        ['Bravery:', p.Bravery], ['Creativity:', p.Vision], ['Crossing:', p.Crossing], ['Decisions:', p.Decisions], ['Determination:', st.Determination],
+        ['Dribbling:', p.Dribbling], ['Finishing:', p.Finishing]]),
+      column([['Flair:', p.Flair], ['Handling:', p.Handling], ['Heading:', p.Heading], ['Influence:', p.Leadership], ['Jumping:', p.Jumping], ['Long Shots:', p.LongShots],
+        ['Marking:', p.Marking], ['Off The Ball:', p.Movement], ['Pace:', p.PlayerPace], ['Passing:', p.Passing], ['Positioning:', p.Positioning], ['Reflexes:', p.Reflexes]]),
+      column([['Set Pieces:', p.FreeKicks], ['Stamina:', p.Stamina], ['Strength:', p.Strength], ['Tackling:', p.Tackling], ['Teamwork:', p.Teamwork], ['Technique:', p.Technique],
+        ['Work Rate:', p.WorkRate], null, ['Left Foot:', p.LeftFoot], ['Right Foot:', p.RightFoot], null, ['Morale:', p.PlayerMorale]]));
+
     const pct = (v) => scout.fixed2(v) + ' %';
-    const scoutBox = el('div', { class: 'pBox' }, el('h4', { text: 'Scout Rating' }), kv('Goalkeeper', pct(p.GKScout)), kv('Defender', pct(p.DScout)),
-      kv('Defensive Midfielder', pct(p.DMScout)), kv('Midfielder', pct(p.MScout)), kv('Attacking Midfielder', pct(p.AMScout)), kv('Wing', pct(p.WScout)), kv('Attacker', pct(p.AScout)));
-    const lines = [];
+    const scoutCol = el('div', { class: 'pcol wide' }, el('div', { class: 'pk' }, el('b', { class: 'ul', text: 'Scout Ratings:' })),
+      ...[['Goalkeeper:', p.GKScout], ['Defender:', p.DScout], ['Defensive Midfielder:', p.DMScout], ['Midfielder:', p.MScout], ['Attacking Midfielder:', p.AMScout],
+        ['Wing:', p.WScout], ['Attacker:', p.AScout]].map(([k, v]) => kv(k, pct(v))));
+    const hidden = el('div', { class: 'pcols' },
+      column([['Adaptability:', st.Adaptability], ['Ambition:', st.Ambition], ['Consistency:', p.Consistency], ['Corners:', p.Corners], ['Dirtiness:', p.Dirtiness],
+        ['Important Matches:', p.ImportantMatches], ['Injury Proneness:', p.InjuryProneness], ['Loyality:', st.Loyality], ['Natural Fitness:', p.NaturalFitness],
+        ['One On Ones:', p.OneOnOnes], ['Penalties:', p.Penalties], ['Pressure:', st.Pressure]]),
+      column([['Professionalism:', st.Professionalism], ['Sportsmanship:', st.Sportsmanship], ['Temperament:', st.Temperament], ['Throw Ins:', p.ThrowIns], ['Versatility:', p.Versatility],
+        null, ['Ability:', p.CurrentAbility], ['Potential Ability:', p.PotentialAbility], null, ['Home Reputation:', p.HomeReputation],
+        ['Current Reputation:', p.CurrentReputation], ['World Reputation:', p.WorldReputation]]),
+      scoutCol);
+
+    // ---- Contract
     const k = st.Contract;
-    lines.push(`Type: ${k ? cm.contractTypeToStr(k.ContractType) : ''}`);
-    lines.push(`Wages: ${k ? money(k.Wage) + ' per week' : ''}`);
+    const crow = [['Type', [k ? cm.contractTypeToStr(k.ContractType) : '']], ['Wages', [k ? `${money(k.Wage)} per week` : '']]];
     if (k) {
-      lines.push(`Started: ${cm.cmDateToString(k.DateStarted)}`);
+      crow.push(['Started', [cm.cmDateToString(k.DateStarted)]]);
       let prot;
       if (k.DateStarted.year < 2001 || (k.DateStarted.year === 2001 && k.DateStarted.day < 244)) prot = 'Yes';
       else {
         const yrs = cm.cmAge(k.DateStarted, st.DateOfBirth) >= 28 ? 2 : 3;
         prot = (k.DateStarted.year + yrs > gd.year || (k.DateStarted.year + yrs === gd.year && k.DateStarted.day > gd.day)) ? 'Yes' : `No (At least ${yrs} years since start of contract)`;
       }
-      lines.push(`Protected: ${prot}`, `Expires: ${cm.cmDateToString(k.ContractExpires)}`);
-      if (st.LoanContract) lines.push(`Loan Details: On loan from ${k.Club ? k.Club.ShortName : '?'} until ${cm.cmDateToString(st.LoanContract.ContractExpires)}`);
-      lines.push(`Squad Status: ${cm.squadStatusToLongStr(k.SquadStatus)}`);
-      const b = [];
-      if (k.GoalBonus !== -1) b.push(`${money(k.GoalBonus)} Goal Bonus`);
-      if (k.AssistBonus !== -1) b.push(`${money(k.AssistBonus)} Assist Bonus`);
-      if (k.CleanSheetBonus !== -1) b.push(`${money(k.CleanSheetBonus)} Clean Sheet Bonus`);
-      lines.push(`Bonuses: ${b.length ? b.join(', ') : 'None'}`);
+      crow.push(['Protected', [prot]], ['Expires', [cm.cmDateToString(k.ContractExpires)]]);
+      if (st.LoanContract) crow.push(['Loan Details', [`On loan from ${k.Club ? k.Club.ShortName : ''} until ${cm.cmDateToString(st.LoanContract.ContractExpires)}`]]);
+      crow.push(['Squad Status', [cm.squadStatusToLongStr(k.SquadStatus)]]);
+      const bonus = [];
+      if (k.GoalBonus !== -1) bonus.push(`${money(k.GoalBonus)} Goal Bonus`);
+      if (k.AssistBonus !== -1) bonus.push(`${money(k.AssistBonus)} Assist Bonus`);
+      if (k.CleanSheetBonus !== -1) bonus.push(`${money(k.CleanSheetBonus)} Clean Sheet Bonus`);
+      crow.push(['Bonuses', bonus.length ? bonus : ['None']]);
+      const cl = [];
+      const fee = money(k.ReleaseFee);
+      if (k.NonPromotionRC > 0) cl.push(`Non Promotion Release Clause (${fee})`);
+      if (k.RelegationRC > 0) cl.push(`Relegation Release Clause (${fee})`);
+      if (k.MinimumFeeRC > 0) cl.push(`Minimum Fee Release Clause (${fee})`);
+      if (k.NonPlayingRC > 0) cl.push(`Non Playing Release Clause (${fee})`);
+      if (k.ManagerJobRC > 0) cl.push(`Manager Job Release Clause (${fee})`);
+      crow.push(['Clauses', cl.length ? cl : ['None']]);
+    } else {
+      crow.push(['Expires', ['N/A']], ['Bonuses', ['-']], ['Clauses', ['-']]);
     }
-    const body = el('div', { style: 'width:760px' },
-      el('div', { class: 'pHead', text: head + (st.ClubJob ? ` (${st.ClubJob.ShortName})` : '') }),
-      el('div', { class: 'pBorn', text: born + '  ' + cm.fullPosition(p) }),
-      el('div', { style: 'height:8px' }),
-      el('div', { class: 'pGrid' }, grp('Technical', technical), grp('Mental', mental), el('div', {}, grp('Physical', physical))),
-      el('div', { class: 'pBottom' }, el('div', { class: 'pBox' }, el('h4', { text: 'Contract' }), el('pre', { text: lines.join('\n') })),
-        el('div', {}, ratings, el('div', { style: 'height:8px' }), scoutBox)));
-    openDialog(`${nm}${st.ClubJob ? ' (' + st.ClubJob.Name + ')' : ''}`, body, [{ label: 'Close', def: true, value: 'ok' }]);
+    // ---- Transfer
+    const trow = [['Availability', [k ? cm.transferStatusToStr(k.TransferStatus) : 'Unknown']], ['Value', [k ? money(st.Value) : '£0']]];
+    if (st.SecondNation) trow.push(['Second Nationality', [st.SecondNation.Nationality]]);
+    trow.push(['Future', [k && k.LeavingOnBosman ? `Leaving the club under the Bosman ruling on ${cm.cmDateToString(k.ContractExpires)}` : '-']]);
+    const info = (rows) => el('div', { class: 'pinfo' }, rows.map(([l, lines]) => [el('div', { class: 'il', text: l }), el('div', { class: 'iv' }, lines.map((x) => el('div', { text: x })))]));
+
+    const panes = [['Profile', profile], ['Hidden', hidden], ['Contract', info(crow)], ['Transfer', info(trow)]];
+    const tabs = el('div', { class: 'ptabs' }); const host = el('div', { class: 'pbody' });
+    panes.forEach(([t, content], i) => {
+      const tab = el('div', { class: 'ptab' + (i === 0 ? ' active' : '') }, t);
+      const pane = el('div', { class: 'ppane' + (i === 0 ? ' active' : '') }, content);
+      tab.addEventListener('click', () => { tabs.querySelectorAll('.ptab').forEach((x) => x.classList.remove('active')); host.querySelectorAll('.ppane').forEach((x) => x.classList.remove('active')); tab.classList.add('active'); pane.classList.add('active'); });
+      tabs.append(tab); host.append(pane);
+    });
+
+    const dlg = el('dialog', { class: 'playerDlg' });
+    const close = el('button', { class: 'xbtn', type: 'button', tabindex: '-1', title: 'Close', onclick: () => dlg.close() }, '\u2715');
+    dlg.append(
+      el('div', { class: 'ptitle' }, el('span', { text: title }), close),
+      el('div', { class: 'pwin' },
+        el('div', { class: 'ppanel big', text: caption }),
+        el('div', { class: 'ppanel mid', text: born }),
+        tabs, host,
+        el('div', { class: 'ppanel pos', text: cm.fullPosition(p) })));
+    dlg.addEventListener('close', () => dlg.remove());
+    $('dialogHost').append(dlg);
+    dlg.showModal();
   }
 
   function showAbout() {
     openDialog('About CM Scout', el('div', { style: 'width:420px;line-height:1.55' },
-      el('b', { text: 'CM Scout \u2014 Version 3.0' }), el('br'),
+      el('b', { text: 'CM Scout \u2014 Version 3.1' }), el('br'),
       'A modern scouting and save game tool for Championship Manager 01/02.', el('br'),
       '\u00a9 2026 Executor21', el('br'), el('br'),
       'Credits: Built upon and inspired by the original CM Scout 2.0 code by Michael Nygreen.'), [{ label: 'OK', def: true, value: 'ok' }]);
@@ -507,6 +561,7 @@
   (async () => {
     state.settings = await api.getSettings();
     const loc = api.locale();
+    numLocale = loc;
     try { scout.setDecimalSeparator(new Intl.NumberFormat(loc).format(1.5).charAt(1) || '.'); } catch (e) { /* keep */ }
     const valid = Array.isArray(state.settings.columns) && state.settings.columns.every((c) => C.defs[c.id]);
     state.cols = valid && state.settings.columns.length ? state.settings.columns : defaultColState();

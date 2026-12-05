@@ -1,4 +1,4 @@
-# CM Scout 3.0 (Electron)
+# CM Scout 3.1 (Electron)
 
 Ανακατασκευή του CM Scout 2.00 (Michael Nygreen, Delphi) σε Electron/JavaScript.
 Διαβάζει saved games του Championship Manager 01/02 και γράφει λίστες `.pls` που **το CM 01/02 διαβάζει κατευθείαν** – δεν χρειάζεται πια το CMScout PLSFixer32.
