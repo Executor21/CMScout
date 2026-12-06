@@ -29,6 +29,8 @@ function buildMenu() {
     { label: '&Search', submenu: [
       { id: 'psearch', label: '&Player Search...', accelerator: 'CmdOrCtrl+F', enabled: false, click: () => send('playerSearch') },
       { id: 'tsearch', label: '&Team Search...', accelerator: 'CmdOrCtrl+T', enabled: false, click: () => send('teamSearch') },
+      { type: 'separator' },
+      { id: 'shortlist', label: '&Shortlist', accelerator: 'CmdOrCtrl+L', enabled: false, click: () => send('shortlist') },
     ] },
     { label: '&Help', submenu: [
       { label: '&About CM Scout', click: () => send('about') },
@@ -68,7 +70,7 @@ ipcMain.handle('state', (_e, st) => {
   const menu = Menu.getApplicationMenu();
   if (!menu) return;
   const set = (id, en) => { const it = menu.getMenuItemById(id); if (it) it.enabled = en; };
-  set('save', !!st.hasResults); set('psearch', !!st.hasDb); set('tsearch', !!st.hasDb);
+  set('save', !!st.hasResults); set('psearch', !!st.hasDb); set('tsearch', !!st.hasDb); set('shortlist', !!st.hasDb);
 });
 
 ipcMain.handle('open-save', async (_e, initialDir) => {
@@ -85,9 +87,10 @@ ipcMain.handle('open-save', async (_e, initialDir) => {
   }
 });
 
-ipcMain.handle('save-dialog', async (_e, { dir }) => {
+ipcMain.handle('save-dialog', async (_e, { dir, name }) => {
+  const base = name || 'scoutlist.pls';
   const r = await dialog.showSaveDialog(win, {
-    title: 'Save a Scout List', defaultPath: dir ? path.join(dir, 'scoutlist.pls') : 'scoutlist.pls',
+    title: 'Save a Scout List', defaultPath: dir ? path.join(dir, base) : base,
     filters: [{ name: 'CM 01/02 scout list (*.pls)', extensions: ['pls'] }, { name: 'Comma separated values (*.csv)', extensions: ['csv'] },
       { name: 'Text file (*.txt)', extensions: ['txt'] }],
   });

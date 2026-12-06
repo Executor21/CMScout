@@ -3,7 +3,7 @@
 html, body { margin:0; height:100%; font:12px var(--font); background:#fff; color:#000; overflow:hidden; }
 body { display:flex; flex-direction:column; }
 #toolbar { display:flex; align-items:center; gap:2px; padding:3px 4px; background:var(--bg); border-bottom:1px solid var(--line); flex:none; }
-#toolbar button { width:26px; height:24px; border:1px solid transparent; background:none; padding:2px; border-radius:2px; }
+#toolbar button { position:relative; width:26px; height:24px; border:1px solid transparent; background:none; padding:2px; border-radius:2px; }
 #toolbar button svg { width:18px; height:18px; display:block; margin:0 auto; }
 #toolbar button:hover:not(:disabled) { border-color:#9bbfe2; background:#e5f1fb; }
 #toolbar button:disabled svg { filter:grayscale(1) opacity(.45); }
@@ -110,3 +110,21 @@ dialog.playerDlg { width:540px; }
 .pcol.wide { flex:1.1; }
 .pcol.wide .pk { column-gap:12px; }
 .pinfo { grid-template-columns: max-content 1fr; column-gap:22px; }
+
+/* v3.2: toolbar badges (P = player search, T = team search) */
+#toolbar .badge { position:absolute; right:0; bottom:0; width:11px; height:11px; border-radius:50%; background:#1f3a8a; color:#fff; font:700 8px/11px var(--font); text-align:center; pointer-events:none; }
+#toolbar button:disabled .badge { opacity:.45; }
+
+/* v3.2: tab bar (Results / Shortlist) */
+#tabbar { display:flex; align-items:flex-end; gap:2px; padding:3px 4px 0; background:var(--bg); border-bottom:1px solid var(--line); flex:none; }
+#tabbar[hidden] { display:none; }
+.ttab { display:flex; align-items:center; gap:6px; padding:3px 10px; border:1px solid var(--line); border-bottom:none; border-radius:3px 3px 0 0; background:#e6e6e6; cursor:default; user-select:none; margin-bottom:-1px; }
+.ttab.active { background:#fff; font-weight:600; }
+.ttab:hover:not(.active) { background:#e5f1fb; }
+.ttab .tclose { width:14px; height:14px; line-height:13px; text-align:center; border-radius:2px; font-size:10px; color:#555; }
+.ttab .tclose:hover { background:#e81123; color:#fff; }
+
+/* v3.2: Add To Shortlist button in the player window */
+.ppanel.big { position:relative; padding-top:14px; }
+button.slBtn { position:absolute; top:2px; right:2px; padding:1px 10px; border:1px solid #fff; background:#1f0f6b; color:#fff; font:11px var(--font); cursor:pointer; }
+button.slBtn:hover { background:#3a2a9a; }

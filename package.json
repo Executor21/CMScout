@@ -1,7 +1,7 @@
 {
   "name": "cm-scout",
   "productName": "CM Scout",
-  "version": "3.1.0",
+  "version": "3.2.0",
   "description": "CM Scout - scouting tool for Championship Manager 01/02 saved games (Electron port of CM Scout 2.00 by Michael Nygreen)",
   "main": "main.js",
   "author": "Port of CM Scout 2.00 (original by Michael Nygreen)",

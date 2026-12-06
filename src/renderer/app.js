@@ -7,6 +7,12 @@
   const state = {
     db: null, rows: [], gameName: '', sortCol: -1, sortDir: 1, cols: [], settings: {}, selected: -1,
     criteria: S.defaultCriteria(), midText: '',
+    // v3.2: two views share the grid. 'main' = search results, 'short' = shortlist tab.
+    tab: 'main', shortlist: [],
+    views: {
+      main: { rows: [], selected: -1, sortCol: -1, sortDir: 1, top: 0, mid: '' },
+      short: { open: false, rows: [], selected: -1, sortCol: -1, sortDir: 1, top: 0 },
+    },
   };
 
   const $ = (id) => document.getElementById(id);
@@ -32,7 +38,7 @@
   }
   function showGauge(on) { $('gauge').hidden = !on; $('stMidText').style.visibility = on ? 'hidden' : 'visible'; if (!on) $('gaugeBar').style.width = '0'; }
   const setProgress = (p) => { $('gaugeBar').style.width = p + '%'; };
-  function updateMenuState() { api.setState({ hasDb: !!state.db, hasResults: state.rows.length > 0 }); $('tbSave').disabled = state.rows.length === 0; $('tbPSearch').disabled = $('tbTSearch').disabled = !state.db; }
+  function updateMenuState() { api.setState({ hasDb: !!state.db, hasResults: state.rows.length > 0 }); $('tbSave').disabled = state.rows.length === 0; $('tbPSearch').disabled = $('tbTSearch').disabled = $('tbShort').disabled = !state.db; }
 
   // ------------------------------------------------------------------ columns
   function defaultColState() { return C.INITIAL_COLUMNS.map((id) => ({ id, width: Math.round(C.defs[id][2] * 1.15) })); }
@@ -95,6 +101,11 @@
       default: return 0;
     }
   }
+  function sortedRows(rows, col, dir) {
+    const dec = rows.map((s, i) => ({ s, i, k: sortKey(col, s) }));
+    dec.sort((a, b) => (a.k < b.k ? -dir : a.k > b.k ? dir : a.i - b.i));
+    return dec.map((d) => d.s);
+  }
   function sortBy(col, keepDir) {
     if (!state.db) return;
     if (!keepDir) {
@@ -102,10 +113,7 @@
       else state.sortDir = -state.sortDir;
     }
     const sel = state.selected >= 0 ? state.rows[state.selected] : null;
-    const dec = state.rows.map((s, i) => ({ s, i, k: sortKey(col, s) }));
-    const dir = state.sortDir;
-    dec.sort((a, b) => (a.k < b.k ? -dir : a.k > b.k ? dir : a.i - b.i));
-    state.rows = dec.map((d) => d.s);
+    state.rows = sortedRows(state.rows, col, state.sortDir);
     state.selected = sel ? state.rows.indexOf(sel) : -1;
     renderHeader(); renderRows(true);
   }
@@ -179,6 +187,12 @@
     const page = Math.floor($('gridScroll').clientHeight / ROW_H) - 1;
     const keys = { ArrowDown: 1, ArrowUp: -1, PageDown: page, PageUp: -page };
     if (keys[ev.key] !== undefined) { ev.preventDefault(); select((state.selected < 0 ? 0 : state.selected) + keys[ev.key]); }
+    else if (ev.key === 'Delete' && state.tab === 'short' && state.selected >= 0) {
+      ev.preventDefault();
+      const at = state.selected;
+      removeFromShortlist(state.rows[at]);
+      if (state.rows.length) select(at);
+    }
     else if (ev.key === 'Home') { ev.preventDefault(); select(0); }
     else if (ev.key === 'End') { ev.preventDefault(); select(state.rows.length - 1); }
     else if (ev.key === 'Enter' && state.selected >= 0) showPlayer(state.rows[state.selected]);
@@ -328,6 +342,7 @@
   }
 
   async function runPlayerSearch() {
+    activateTab('main');
     setStatus({ left: 'Clearing List' }); showGauge(true); setProgress(0);
     setRows([]);
     await tick();
@@ -351,9 +366,100 @@
     ], { width: 340, onClose: (rv) => {
       if (rv !== 'ok' || sel.value === '') return;
       const club = state.db.clubs[Number(sel.value)];
+      activateTab('main');
       setStatus({ mid: `${club.ShortName}, Reputation: ${club.Reputation}` });
       setRows(club.Squad.filter((s) => s));
     } });
+  }
+
+  // ------------------------------------------------------------------ shortlist (v3.2)
+  // Kept in memory only: the shortlist is empty every time the application starts. Entries are {id, day, year}
+  // (staff id + date of birth), so if another saved game is opened during the same session an entry never points
+  // at the wrong person; entries that do not exist in the loaded game are kept but not shown.
+  const inShortlist = (st) => state.shortlist.some((e) => e.id === st.ID);
+  function resolveShortlist() {
+    const out = [];
+    if (!state.db) return out;
+    for (const e of state.shortlist) {
+      const st = state.db.staff[e.id];
+      if (st && st.ID === e.id && st.Player && st.DateOfBirth.day === e.day && st.DateOfBirth.year === e.year) out.push(st);
+    }
+    return out;
+  }
+  const shortCount = () => (state.tab === 'short' ? state.rows.length : state.views.short.rows.length);
+  const shortMid = () => `${shortCount()} ${shortCount() === 1 ? 'Player' : 'Players'} In Shortlist.`;
+
+  function renderTabs() {
+    const bar = $('tabbar'), open = state.views.short.open;
+    bar.hidden = !open; bar.textContent = '';
+    if (!open) return;
+    const add = (id, label, closable) => {
+      const t = el('div', { class: 'ttab' + (state.tab === id ? ' active' : '') }, label);
+      t.addEventListener('click', () => activateTab(id));
+      if (closable) {
+        const x = el('span', { class: 'tclose', title: 'Close', text: '\u2715' });
+        x.addEventListener('click', (ev) => { ev.stopPropagation(); closeShortlist(); });
+        t.append(x);
+      }
+      bar.append(t);
+    };
+    add('main', 'Results', false);
+    add('short', `Shortlist (${shortCount()})`, true);
+  }
+
+  const VIEW_KEYS = ['rows', 'selected', 'sortCol', 'sortDir'];
+  function activateTab(tab) {
+    if (tab === state.tab || (tab === 'short' && !state.views.short.open)) return;
+    const from = state.views[state.tab], to = state.views[tab];
+    for (const k of VIEW_KEYS) from[k] = state[k];
+    from.top = $('gridScroll').scrollTop;
+    if (state.tab === 'main') from.mid = state.midText;
+    state.tab = tab;
+    for (const k of VIEW_KEYS) state[k] = to[k];
+    lastFirst = lastLast = -1;
+    renderTabs(); renderHeader();
+    $('gridScroll').scrollTop = to.top || 0;
+    renderRows(true);
+    setStatus({ mid: tab === 'short' ? shortMid() : (to.mid || '') });
+    updateMenuState();
+  }
+
+  /** Rebuilds the shortlist rows (in the active view or in the stored one) keeping sort order and selection. */
+  function refreshShortlist() {
+    const act = state.tab === 'short';
+    const cur = act ? state : state.views.short;
+    const sel = cur.selected >= 0 ? cur.rows[cur.selected] : null;
+    let rows = resolveShortlist();
+    if (cur.sortCol >= 0 && state.db) rows = sortedRows(rows, cur.sortCol, cur.sortDir);
+    cur.rows = rows;
+    cur.selected = sel ? rows.indexOf(sel) : -1;
+    if (act) { renderRows(true); setStatus({ mid: shortMid() }); updateMenuState(); }
+    renderTabs();
+  }
+
+  function addToShortlist(st) {
+    if (!st || !st.Player) return;
+    state.shortlist = state.shortlist.filter((e) => e.id !== st.ID);
+    state.shortlist.push({ id: st.ID, day: st.DateOfBirth.day, year: st.DateOfBirth.year });
+    refreshShortlist();
+  }
+  function removeFromShortlist(st) {
+    if (!st) return;
+    state.shortlist = state.shortlist.filter((e) => e.id !== st.ID);
+    refreshShortlist();
+  }
+  function showShortlist() {
+    if (!state.db) return;
+    state.views.short.open = true;
+    refreshShortlist();
+    if (state.tab !== 'short') activateTab('short');
+    renderTabs(); renderRows(true);
+    $('grid').focus();
+  }
+  function closeShortlist() {
+    if (state.tab === 'short') activateTab('main');
+    state.views.short.open = false;
+    renderTabs(); renderRows(true);
   }
 
   // ---- Preferences
@@ -479,12 +585,17 @@
       tabs.append(tab); host.append(pane);
     });
 
+    const slBtn = el('button', { class: 'slBtn', type: 'button', tabindex: '-1' });
+    const refreshSlBtn = () => { slBtn.textContent = inShortlist(st) ? 'Remove From Shortlist' : 'Add To Shortlist'; };
+    slBtn.addEventListener('click', () => { if (inShortlist(st)) removeFromShortlist(st); else addToShortlist(st); refreshSlBtn(); });
+    refreshSlBtn();
+
     const dlg = el('dialog', { class: 'playerDlg' });
     const close = el('button', { class: 'xbtn', type: 'button', tabindex: '-1', title: 'Close', onclick: () => dlg.close() }, '\u2715');
     dlg.append(
       el('div', { class: 'ptitle' }, el('span', { text: title }), close),
       el('div', { class: 'pwin' },
-        el('div', { class: 'ppanel big', text: caption }),
+        el('div', { class: 'ppanel big' }, el('span', { text: caption }), slBtn),
         el('div', { class: 'ppanel mid', text: born }),
         tabs, host,
         el('div', { class: 'ppanel pos', text: cm.fullPosition(p) })));
@@ -495,10 +606,10 @@
 
   function showAbout() {
     openDialog('About CM Scout', el('div', { style: 'width:420px;line-height:1.55' },
-      el('b', { text: 'CM Scout \u2014 Version 3.1' }), el('br'),
+      el('b', { text: 'CM Scout \u2014 Version 3.2' }), el('br'),
       'A modern scouting and save game tool for Championship Manager 01/02.', el('br'),
       '\u00a9 2026 Executor21', el('br'), el('br'),
-      'Credits: Built upon and inspired by the original CM Scout 2.0 code by Michael Nygreen.'), [{ label: 'OK', def: true, value: 'ok' }]);
+      'Credits: Built upon and inspired by the original CM Scout 2.0 code by Michael Nygreen, and inspired by CM Agent 1.0 by Aidan Chan.'), [{ label: 'OK', def: true, value: 'ok' }]);
   }
 
   // ------------------------------------------------------------------ open / save
@@ -511,13 +622,15 @@
   }
 
   async function loadBytes(name, bytes) {
-    state.db = null; state.rows = []; setRows([]); updateMenuState();
+    activateTab('main');
+    state.db = null; state.rows = []; setRows([]); refreshShortlist(); updateMenuState();
     setStatus({ left: 'Clearing List', mid: '', right: '' });
     showGauge(true); setProgress(0);
     await tick();
     try {
       const db = await loadDatabase(bytes, { onStatus: (t) => setStatus({ left: t }), onProgress: setProgress });
       state.db = db;
+      refreshShortlist();
       state.gameName = name.replace(/\.[^.]*$/, '');
       searchForm = null;
       showGauge(false);
@@ -533,7 +646,7 @@
 
   async function saveList() {
     if (!state.rows.length) return;
-    const file = await api.saveDialog({ dir: state.settings.saveDir });
+    const file = await api.saveDialog({ dir: state.settings.saveDir, name: state.tab === 'short' ? 'shortlist.pls' : 'scoutlist.pls' });
     if (!file) return;
     const ext = (file.match(/\.[^.\\/]*$/) || [''])[0].toLowerCase();
     const dir = file.replace(/[\\/][^\\/]*$/, '');
@@ -551,12 +664,13 @@
   }
 
   // ------------------------------------------------------------------ boot
-  window.__cmTest = { loadBytes, runPlayerSearch, showPlayerSearch, showPlayer, state, showPreferences };
+  window.__cmTest = { loadBytes, runPlayerSearch, showPlayerSearch, showPlayer, state, showPreferences, addToShortlist, removeFromShortlist, showShortlist, closeShortlist, activateTab };
   $('tbOpen').addEventListener('click', openSave);
   $('tbSave').addEventListener('click', saveList);
   $('tbPSearch').addEventListener('click', showPlayerSearch);
   $('tbTSearch').addEventListener('click', showTeamSearch);
-  api.onMenu((a) => ({ open: openSave, save: saveList, preferences: showPreferences, playerSearch: showPlayerSearch, teamSearch: showTeamSearch, about: showAbout }[a] || (() => {}))());
+  $('tbShort').addEventListener('click', showShortlist);
+  api.onMenu((a) => ({ open: openSave, save: saveList, preferences: showPreferences, playerSearch: showPlayerSearch, teamSearch: showTeamSearch, shortlist: showShortlist, about: showAbout }[a] || (() => {}))());
 
   (async () => {
     state.settings = await api.getSettings();
