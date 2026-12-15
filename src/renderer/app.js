@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-  const { loadDatabase, columns: C, search: S, cm, scout, pls, writers } = window.CM;
+  const { loadDatabase, columns: C, search: S, cm, scout, roles, pls, writers } = window.CM;
   const api = window.api;
   const ROW_H = 18;
 
@@ -51,29 +51,55 @@
     const h = $('gridHeader');
     h.textContent = '';
     state.cols.forEach((c, idx) => {
-      const cell = el('div', { class: 'hcell' + (isRight(c.id) ? ' right' : ''), draggable: true, title: C.defs[c.id][0] }, C.defs[c.id][0]);
+      const cell = el('div', { class: 'hcell' + (isRight(c.id) ? ' right' : ''), title: C.defs[c.id][0] }, C.defs[c.id][0]);
       cell.style.width = c.width + 'px';
       if (state.sortCol === c.id) cell.append(el('span', { class: 'arrow', text: state.sortDir === 1 ? '▲' : '▼' }));
       const grip = el('div', { class: 'grip' });
       grip.addEventListener('mousedown', (ev) => startResize(ev, idx));
-      grip.addEventListener('click', (ev) => ev.stopPropagation());
-      grip.addEventListener('dragstart', (ev) => ev.preventDefault());
       cell.append(grip);
-      cell.addEventListener('click', () => sortBy(c.id));
-      cell.addEventListener('dragstart', (ev) => { ev.dataTransfer.setData('text/plain', String(idx)); });
-      cell.addEventListener('dragover', (ev) => { ev.preventDefault(); cell.classList.add('dropTarget'); });
-      cell.addEventListener('dragleave', () => cell.classList.remove('dropTarget'));
-      cell.addEventListener('drop', (ev) => {
-        ev.preventDefault(); cell.classList.remove('dropTarget');
-        const from = Number(ev.dataTransfer.getData('text/plain'));
-        if (Number.isNaN(from) || from === idx) return;
-        const [m] = state.cols.splice(from, 1);
-        state.cols.splice(idx, 0, m);
-        persistColumns(); renderHeader(); renderRows(true);
-      });
+      // press + move = drag the column to a new place; press + release = sort by this column
+      cell.addEventListener('mousedown', (ev) => { if (ev.button === 0 && ev.target !== grip) startColumnDrag(ev, idx, c.id, cell); });
       h.append(cell);
     });
     $('gridBody').style.width = totalWidth() + 'px';
+  }
+
+  function startColumnDrag(ev, idx, colId, cell) {
+    ev.preventDefault();
+    const startX = ev.clientX;
+    let dragging = false, mark = null, pos = idx;
+    const cells = () => [...$('gridHeader').children];
+    const place = (x) => {
+      const cs = cells();
+      let p = cs.length;
+      for (let i = 0; i < cs.length; i++) { const r = cs[i].getBoundingClientRect(); if (x < r.left + r.width / 2) { p = i; break; } }
+      return p;
+    };
+    const move = (e) => {
+      if (!dragging && Math.abs(e.clientX - startX) > 5) {
+        dragging = true; cell.classList.add('dragging');
+        mark = el('div', { class: 'dropMark' }); document.body.append(mark); document.body.classList.add('colDragging');
+      }
+      if (!dragging) return;
+      pos = place(e.clientX);
+      const cs = cells();
+      const r = (pos < cs.length ? cs[pos] : cs[cs.length - 1]).getBoundingClientRect();
+      mark.style.left = (pos < cs.length ? r.left : r.right) - 1 + 'px'; mark.style.top = r.top + 'px'; mark.style.height = r.height + 'px';
+    };
+    const up = () => {
+      window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up);
+      document.body.classList.remove('colDragging');
+      if (mark) mark.remove();
+      if (!dragging) { sortBy(colId); return; }
+      cell.classList.remove('dragging');
+      const to = pos > idx ? pos - 1 : pos;
+      if (to !== idx) {
+        const [m] = state.cols.splice(idx, 1);
+        state.cols.splice(to, 0, m);
+        persistColumns(); renderHeader(); renderRows(true);
+      }
+    };
+    window.addEventListener('mousemove', move); window.addEventListener('mouseup', up);
   }
 
   function startResize(ev, idx) {
@@ -98,6 +124,7 @@
       case 1: return C.getText(col, s, gd).toLowerCase();
       case 2: { const d = col === 14 ? (s.ClubJob ? s.DateExpiresClub : { day: 0, year: 0 }) : s.DateOfBirth; return d.year * 400 + d.day; }
       case 3: return -scout.scoutRatingDbl(s);
+      case 4: return -roles.bestValue(s);
       default: return 0;
     }
   }
@@ -248,7 +275,9 @@
       ['sweeper', 'Sweeper'], ['defensiveMidfielder', 'Def. Midfielder'], ['attackingMidfielder', 'Att. Midfielder'],
       ['leftSide', 'Left Side'], ['central', 'Central'], ['rightSide', 'Right Side'], ['wingBack', 'Wing Back'], ['freeRole', 'Free Role']];
     F.pos = {}; for (const [k, l] of posDefs) F.pos[k] = check(l);
-    F.ability = range('Ability:', 0, 200, [0, 200]); F.potential = range('Potential Ability:', 0, 200, [0, 200]); F.scout = range('Scout Rating:', 0, 100, [0, 100]);
+    F.ability = range('Ability:', 0, 200, [0, 200]); F.potential = range('Potential Ability:', 0, 200, [0, 200]); F.scout = range('Scout Rating:', 0, 100, [0, 100]); F.bestRole = range('Best Role Rating:', 0, 100, [0, 100]);
+    const ROLE_LABELS = ['Goalkeeper:', 'Defender:', 'Wing Back:', 'Def. Midfielder:', 'Midfielder:', 'Winger:', 'Att. Midfielder:', 'Forward:', 'Striker:'];
+    F.roles = ROLE_LABELS.map((t) => range(t, 0, 100, [0, 100]));
     F.homeRep = range('Home Reputation', 0, 10000, [0, 10000]); F.currentRep = range('Current Reputation', 0, 10000, [0, 10000]);
     F.worldRep = range('World Reputation', 0, 10000, [0, 10000]); F.clubRep = range('Club Reputation', 0, 10000, [0, 10000]);
     // Contract
@@ -274,7 +303,7 @@
           el('div', {}, ...['leftSide', 'central', 'rightSide'].map((k) => F.pos[k].row), el('label', { style: 'visibility:hidden;padding-bottom:4px' }, '\u00a0'), el('div', { class: 'posGap' }),
             ...['wingBack', 'freeRole'].map((k) => F.pos[k].row))))),
       el('div', {},
-        fs('Ability', F.ability.row, F.potential.row, F.scout.row),
+        fs('Ability', F.ability.row, F.potential.row, F.scout.row, F.bestRole.row),
         fs('Reputation', F.homeRep.row, F.currentRep.row, F.worldRep.row, F.clubRep.row)));
     const contract = el('div', { class: 'cols' },
       el('div', {},
@@ -285,7 +314,7 @@
         fs('Status', lab('Transfer Status:', F.transferStatus), lab('Squad Status:', F.squadStatus)),
         fs('Contract Details', lab('Contract Type:', F.contractType), F.value.row, F.wage.row)));
     const attrTab = (n) => el('div', { class: 'attrGrid' }, S.ATTRIBUTES.filter((a) => a[4] === n).map((a) => F.attrs[a[0]].row));
-    const panes = [['General', general], ['Contract', contract], ['Attributes 1', attrTab(1)], ['Attributes 2', attrTab(2)]];
+    const panes = [['General', general], ['Contract', contract], ['Attributes 1', attrTab(1)], ['Attributes 2', attrTab(2)], ['Role Ratings', el('div', { class: 'attrGrid' }, F.roles.map((r) => r.row))]];
 
     const tabs = el('div', { class: 'tabs' }); const paneHost = el('div', {});
     panes.forEach(([t, p], i) => {
@@ -300,7 +329,7 @@
       const c = S.defaultCriteria();
       c.name = F.name.value.trim(); c.age = F.age.get(); c.nation = idx(F.nation); c.euNational = F.eu.i.checked; c.based = idx(F.based); c.division = idx(F.division);
       for (const k of Object.keys(F.pos)) c.pos[k] = F.pos[k].i.checked;
-      c.ability = F.ability.get(); c.potential = F.potential.get(); c.scoutRating = F.scout.get();
+      c.ability = F.ability.get(); c.potential = F.potential.get(); c.scoutRating = F.scout.get(); c.bestRole = F.bestRole.get(); c.roles = F.roles.map((r) => r.get());
       c.homeRep = F.homeRep.get(); c.currentRep = F.currentRep.get(); c.worldRep = F.worldRep.get(); c.clubRep = F.clubRep.get();
       c.contract = idx(F.contract); c.bosman = F.bosman.i.checked; c.notTransferArranged = F.notArranged.i.checked;
       c.nonPromotion = { on: F.nonPromo.i.checked, active: F.nonPromoA.i.checked };
@@ -315,7 +344,7 @@
     F.write = (c) => {
       F.name.value = c.name; F.age.set(c.age); F.nation.value = c.nation; F.eu.i.checked = c.euNational; F.based.value = c.based; F.division.value = c.division;
       for (const k of Object.keys(F.pos)) F.pos[k].i.checked = !!c.pos[k];
-      F.ability.set(c.ability); F.potential.set(c.potential); F.scout.set(c.scoutRating);
+      F.ability.set(c.ability); F.potential.set(c.potential); F.scout.set(c.scoutRating); F.bestRole.set(c.bestRole || [0, 100]); F.roles.forEach((r, i) => r.set((c.roles && c.roles[i]) || [0, 100]));
       F.homeRep.set(c.homeRep); F.currentRep.set(c.currentRep); F.worldRep.set(c.worldRep); F.clubRep.set(c.clubRep);
       F.contract.value = c.contract; F.bosman.i.checked = c.bosman; F.notArranged.i.checked = c.notTransferArranged;
       F.nonPromo.i.checked = c.nonPromotion.on; F.nonPromoA.i.checked = c.nonPromotion.active;
@@ -495,7 +524,53 @@
     } });
   }
 
-  // ---- Player details (4 tabs, like the original CM Scout window)
+  // ---- Role Rating settings (weights 0-5, * = critical attribute, critical limit)
+  function showRoleSettings() {
+    const work = roles.getSettings();
+    const col1 = [[0, 8], null, [8, 12]], col2 = [[12, 25]], col3 = [[25, 37]], col4 = [[37, 48], null, [48, 50]];
+    const labels = roles.ATTRS.map((a) => a[0]).concat(['Left Foot', 'Right Foot']);
+    const tabs = el('div', { class: 'tabs' }); const host = el('div', {});
+    const limit = el('input', { type: 'number', min: 1, max: 20, value: work.limit, style: 'width:56px' });
+    limit.addEventListener('input', () => { const n = parseInt(limit.value, 10); if (n >= 1 && n <= 20) work.limit = n; });
+    const selects = {};
+    const mkSelect = (key, i) => {
+      const sel = el('select', {}, [0, 1, 2, 3, 4, 5, 6].map((v) => el('option', { value: v, text: v === 6 ? '*' : String(v) })));
+      sel.value = work.weights[key][i];
+      sel.addEventListener('change', () => { work.weights[key][i] = parseInt(sel.value, 10); });
+      (selects[key] = selects[key] || [])[i] = sel;
+      return sel;
+    };
+    const defaults = roles.defaults();
+    roles.ROLES.forEach(([key, name], ri) => {
+      const colEl = (spec) => el('div', {}, spec.map((g) => (g === null ? el('div', { class: 'rrGap' }) :
+        Array.from({ length: g[1] - g[0] }, (_, k) => el('div', { class: 'rrRow' }, el('span', { text: labels[g[0] + k] }), mkSelect(key, g[0] + k))))));
+      const pane = el('div', { class: 'tabPane' + (ri === 0 ? ' active' : '') },
+        el('div', { class: 'rrGrid' }, colEl(col1), colEl(col2), colEl(col3), colEl(col4)));
+      const tab = el('div', { class: 'tab' + (ri === 0 ? ' active' : ''), text: name });
+      tab.addEventListener('click', () => { tabs.querySelectorAll('.tab').forEach((x) => x.classList.remove('active')); host.querySelectorAll('.tabPane').forEach((x) => x.classList.remove('active')); tab.classList.add('active'); pane.classList.add('active'); current = key; });
+      tabs.append(tab); host.append(pane);
+    });
+    let current = roles.ROLES[0][0];
+    const reset = el('button', { class: 'btn', type: 'button', title: 'Restore the default weights of the selected role', onclick: () => {
+      work.weights[current] = defaults.weights[current].slice();
+      work.weights[current].forEach((v, i) => { selects[current][i].value = v; });
+    } }, 'Default');
+    const body = el('div', { style: 'width:760px' },
+      el('div', { class: 'frow' }, el('span', { text: 'The weights of the attributes calculated in Role Rating.' }), el('span', { style: 'flex:1' }), reset),
+      tabs, host,
+      el('div', { class: 'rrNote' }, '0 ~ 5 : the importance of the attribute for the role.', el('br'),
+        '*  : the critical attribute for the role. (As an ideal player for the role, the critical attributes should not be less than the critical limit.)'),
+      el('div', { class: 'frow' }, el('span', { style: 'flex:1' }), el('label', {}, 'Critical Limit ', limit)));
+    openDialog('Role Rating Settings', body, [{ label: 'OK', def: true, value: 'ok' }, { label: 'Cancel', value: 'cancel' }], {
+      onClose: async (rv) => {
+        if (rv !== 'ok') return;
+        roles.setSettings(work);
+        state.settings = await api.setSettings({ roleRating: roles.getSettings() });
+        if (state.db) { if (C.defs[state.sortCol] && C.defs[state.sortCol][1] === 4) sortBy(state.sortCol, true); else { renderHeader(); renderRows(true); } }
+      } });
+  }
+
+  // ---- Player details (5 tabs: Profile / Hidden / Report / Contract / Transfer)
   let numLocale;
   const money = (n) => '£' + Number(n).toLocaleString(numLocale || undefined, { maximumFractionDigits: 0 });
 
@@ -576,7 +651,23 @@
     trow.push(['Future', [k && k.LeavingOnBosman ? `Leaving the club under the Bosman ruling on ${cm.cmDateToString(k.ContractExpires)}` : '-']]);
     const info = (rows) => el('div', { class: 'pinfo' }, rows.map(([l, lines]) => [el('div', { class: 'il', text: l }), el('div', { class: 'iv' }, lines.map((x) => el('div', { text: x })))]));
 
-    const panes = [['Profile', profile], ['Hidden', hidden], ['Contract', info(crow)], ['Transfer', info(trow)]];
+    // ---- Report: abilities, position ratings and the role ratings (see Options > Role Rating Settings)
+    const rc = roles.compute(st);
+    const roleRows = roles.ROLES.map(([, name], i) => {
+      const r = el('div', { class: 'pk' + (rc.eligible[i] ? '' : ' dim') }, el('span', { text: name }), el('span', { class: 'pv', text: roles.fmt(rc.ratings[i]) }));
+      return r;
+    });
+    const report = el('div', { class: 'pcols' },
+      column([['Current Ability:', p.CurrentAbility], ['Potential Ability:', p.PotentialAbility], ['Ability Difference:', p.PotentialAbility - p.CurrentAbility], null,
+        ['Goalkeeper:', p.Goalkeeper], ['Sweeper:', p.Sweeper], ['Defender:', p.Defender], ['Def. Midfielder:', p.DefensiveMidfielder], ['Midfielder:', p.Midfielder],
+        ['Att. Midfielder:', p.AttackingMidfielder], ['Attacker:', p.Attacker], ['Wing Back:', p.WingBack]]),
+      column([['Home Reputation:', p.HomeReputation], ['Current Reputation:', p.CurrentReputation], ['World Reputation:', p.WorldReputation], null,
+        ['Right:', p.RightSide], ['Left:', p.LeftSide], ['Central:', p.Central], ['Free Role:', p.FreeRole]]),
+      el('div', { class: 'pcol wide' }, el('div', { class: 'pk' }, el('b', { class: 'ul', text: 'Role Ratings:' })), roleRows,
+        el('div', { class: 'pk gap' }), el('div', { class: 'pk' }, el('b', { class: 'ul', text: 'Best Role Rating:' })),
+        el('div', { class: 'pk best' }, el('span', { text: rc.best < 0 ? '-' : roles.ROLES[rc.best][1] }), el('span', { class: 'pv', text: rc.best < 0 ? '' : roles.fmt(rc.bestValue) }))));
+
+    const panes = [['Profile', profile], ['Hidden', hidden], ['Report', report], ['Contract', info(crow)], ['Transfer', info(trow)]];
     const tabs = el('div', { class: 'ptabs' }); const host = el('div', { class: 'pbody' });
     panes.forEach(([t, content], i) => {
       const tab = el('div', { class: 'ptab' + (i === 0 ? ' active' : '') }, t);
@@ -606,10 +697,10 @@
 
   function showAbout() {
     openDialog('About CM Scout', el('div', { style: 'width:420px;line-height:1.55' },
-      el('b', { text: 'CM Scout \u2014 Version 3.2' }), el('br'),
+      el('b', { text: 'CM Scout \u2014 Version 4.0.3' }), el('br'),
       'A modern scouting and save game tool for Championship Manager 01/02.', el('br'),
       '\u00a9 2026 Executor21', el('br'), el('br'),
-      'Credits: Built upon and inspired by the original CM Scout 2.0 code by Michael Nygreen, and inspired by CM Agent 1.0 by Aidan Chan.'), [{ label: 'OK', def: true, value: 'ok' }]);
+      'Credits: Inspired by the original CM Scout 2.0 by Michael Nygreen and by CM Agent 1.0 by Aidan Chan.'), [{ label: 'OK', def: true, value: 'ok' }]);
   }
 
   // ------------------------------------------------------------------ open / save
@@ -664,21 +755,27 @@
   }
 
   // ------------------------------------------------------------------ boot
-  window.__cmTest = { loadBytes, runPlayerSearch, showPlayerSearch, showPlayer, state, showPreferences, addToShortlist, removeFromShortlist, showShortlist, closeShortlist, activateTab };
+  window.__cmTest = { loadBytes, runPlayerSearch, showPlayerSearch, showPlayer, state, showPreferences, showRoleSettings, addToShortlist, removeFromShortlist, showShortlist, closeShortlist, activateTab };
   $('tbOpen').addEventListener('click', openSave);
   $('tbSave').addEventListener('click', saveList);
   $('tbPSearch').addEventListener('click', showPlayerSearch);
   $('tbTSearch').addEventListener('click', showTeamSearch);
   $('tbShort').addEventListener('click', showShortlist);
-  api.onMenu((a) => ({ open: openSave, save: saveList, preferences: showPreferences, playerSearch: showPlayerSearch, teamSearch: showTeamSearch, shortlist: showShortlist, about: showAbout }[a] || (() => {}))());
+  api.onMenu((a) => ({ open: openSave, save: saveList, preferences: showPreferences, roleSettings: showRoleSettings, playerSearch: showPlayerSearch, teamSearch: showTeamSearch, shortlist: showShortlist, about: showAbout }[a] || (() => {}))());
 
   (async () => {
     state.settings = await api.getSettings();
     const loc = api.locale();
     numLocale = loc;
     try { scout.setDecimalSeparator(new Intl.NumberFormat(loc).format(1.5).charAt(1) || '.'); } catch (e) { /* keep */ }
+    roles.setSettings(state.settings.roleRating);
+    roles.setDecimalSeparator(scout.fixed2(1.5).charAt(1) || '.');
     const valid = Array.isArray(state.settings.columns) && state.settings.columns.every((c) => C.defs[c.id]);
     state.cols = valid && state.settings.columns.length ? state.settings.columns : defaultColState();
+    if (!state.settings.roleColAdded) { // one-time: show the new Best Role Rating column for users upgrading from 3.1
+      if (!state.cols.some((c) => c.id === C.BEST_ROLE)) state.cols.push({ id: C.BEST_ROLE, width: Math.round(C.defs[C.BEST_ROLE][2] * 1.15) });
+      state.settings = await api.setSettings({ roleColAdded: true, columns: state.cols });
+    }
     renderHeader(); renderRows(true); updateMenuState();
   })();
 })();

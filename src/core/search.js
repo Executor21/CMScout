@@ -2,6 +2,7 @@
 'use strict';
 const F = require('./cmfunctions');
 const S = require('./scout');
+const RR = require('./roleRating');
 
 /** Attribute search fields: key, dialog label, record ('p' player / 's' staff), field, dialog tab/column */
 const ATTRIBUTES = [
@@ -50,7 +51,7 @@ function defaultCriteria() {
     pos: { goalkeeper: false, defender: false, midfielder: false, attacker: false, sweeper: false,
       defensiveMidfielder: false, attackingMidfielder: false, wingBack: false, freeRole: false,
       leftSide: false, central: false, rightSide: false },
-    ability: [0, 200], potential: [0, 200], scoutRating: [0, 100],
+    ability: [0, 200], potential: [0, 200], scoutRating: [0, 100], bestRole: [0, 100], roles: RR.ROLES.map(() => [0, 100]),
     homeRep: [0, 10000], currentRep: [0, 10000], worldRep: [0, 10000], clubRep: [0, 10000],
     contract: -1, bosman: false, notTransferArranged: false,
     nonPromotion: { on: false, active: false }, relegation: { on: false, active: false },
@@ -98,6 +99,8 @@ function buildPredicates(c, db) {
   range(c.ability, 0, 200, (s) => s.Player.CurrentAbility);
   range(c.potential, 0, 200, (s) => s.Player.PotentialAbility);
   range(c.scoutRating, 0, 100, (s) => S.scoutRatingDbl(s));
+  range(c.bestRole || [0, 100], 0, 100, (s) => Math.floor(RR.bestValue(s)));
+  RR.ROLES.forEach((_, i) => range((c.roles && c.roles[i]) || [0, 100], 0, 100, (s) => Math.floor(RR.compute(s).ratings[i])));
   range(c.homeRep, 0, 10000, (s) => s.Player.HomeReputation);
   range(c.currentRep, 0, 10000, (s) => s.Player.CurrentReputation);
   range(c.worldRep, 0, 10000, (s) => s.Player.WorldReputation);

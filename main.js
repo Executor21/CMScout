@@ -25,6 +25,7 @@ function buildMenu() {
     ] },
     { label: '&Options', submenu: [
       { id: 'prefs', label: '&Preferences...', click: () => send('preferences') },
+      { id: 'roles', label: '&Role Rating Settings...', click: () => send('roleSettings') },
     ] },
     { label: '&Search', submenu: [
       { id: 'psearch', label: '&Player Search...', accelerator: 'CmdOrCtrl+F', enabled: false, click: () => send('playerSearch') },

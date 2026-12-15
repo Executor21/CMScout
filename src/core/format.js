@@ -212,24 +212,39 @@ function readRecord(compiled, u8, base, size) {
 }
 
 // ---------------------------------------------------------------- attribute conversion (PlayerConvert)
-function convert(attribute, ability, abilityDivisor) {
-  const t = attribute / 10 + ability / abilityDivisor + 10;
-  let r = (t * t) / 30 + t / 3 + 0.5;
-  if (r < 1) r = 1;
-  if (r > 20) r = 20;
-  return Math.trunc(r);
+// Attribute "decryption": the save file stores 18 attributes as s8 bytes relative to the player's OWN current ability.
+// The game shows them with one formula (cm0102.exe 0x538bc0, 0x543540, 0x544380; Bosman schema.json tables.player.save.ratings):
+//   x = 10 + 0.05 * (2 * raw + a),  rating = trunc(clamp((x + 0.1 x^2) / 3 + 0.5, 1, 20))
+// a is the current ability, or a tenth of it for some fields:
+//   Crossing, Dribbling, Finishing, Marking, Movement, Vision  when the Goalkeeper position rating is 20
+//   Handling, Reflexes                                         when the Goalkeeper position rating is below 15
+// Everything else (One On Ones and Throw Ins too) always uses the full current ability.
+// CM Scout 2.00 - 4.0.1 used CA/12 instead of CA/10, switched at Goalkeeper >= 15 instead of == 20 / < 15, and also scaled
+// One On Ones and Throw Ins; that put ~2 % of the shown values (mostly Reflexes of outfield players) one point off.
+const RELATIVE = ['Anticipation', 'Crossing', 'Decisions', 'Dribbling', 'Finishing', 'Handling', 'Heading', 'LongShots',
+  'Marking', 'Movement', 'OneOnOnes', 'Passing', 'Penalties', 'Positioning', 'Reflexes', 'Tackling', 'ThrowIns', 'Vision'];
+const SCALED_WHEN_GK20 = new Set(['Crossing', 'Dribbling', 'Finishing', 'Marking', 'Movement', 'Vision']);
+const SCALED_WHEN_GK_BELOW15 = new Set(['Handling', 'Reflexes']);
+
+/** The 1-20 rating the game shows for a relative attribute byte `raw` (s8) with ability term `a`. */
+function ratingFromRaw(raw, a) {
+  if (raw > 127) raw -= 256;
+  const x = 10 + 0.05 * (2 * raw + a);
+  const v = (x + 0.1 * x * x) / 3 + 0.5;
+  return Math.trunc(Math.min(20, Math.max(1, v)));
 }
-const high = (a, ab) => convert(a, ab, 20);
-const low = (a, ab) => convert(a, ab, 200);
+
+/** true when field k uses a tenth of the current ability for a player with this Goalkeeper rating */
+function isScaled(k, goalkeeper) {
+  return (goalkeeper === 20 && SCALED_WHEN_GK20.has(k)) || (goalkeeper < 15 && SCALED_WHEN_GK_BELOW15.has(k));
+}
 
 function playerConvert(p) {
-  const ab = p.CurrentAbility;
-  for (const k of ['Anticipation', 'Decisions', 'Heading', 'LongShots', 'Passing', 'Penalties', 'Positioning', 'Tackling'])
-    p[k] = high(p[k], ab);
-  const gk = p.Goalkeeper >= 15;
-  for (const k of ['Handling', 'Reflexes', 'OneOnOnes']) p[k] = gk ? high(p[k], ab) : low(p[k], ab);
-  for (const k of ['Crossing', 'Dribbling', 'Finishing', 'Marking', 'Movement', 'ThrowIns', 'Vision'])
-    p[k] = gk ? low(p[k], ab) : high(p[k], ab);
+  const ca = p.CurrentAbility;
+  for (const k of RELATIVE) {
+    if (p[k] === undefined) continue;
+    p[k] = ratingFromRaw(p[k], isScaled(k, p.Goalkeeper) ? ca * 0.1 : ca);
+  }
 }
 
 // ---------------------------------------------------------------- database loader
@@ -321,7 +336,8 @@ async function loadDatabase(u8, cb = {}) {
   const commonNames = await readAll('common_names.dat', 'name', 'Loading Common Names');
   for (const list of [firstNames, secondNames, commonNames]) for (const n of list) n.Nation = ref(n.Nation, nations);
 
-  const players = await readAll('player.dat', 'player', 'Loading Players', (p) => { p.scouted = false; playerConvert(p); });
+  const players = await readAll('player.dat', 'player', 'Loading Players', (p) => { p.scouted = false; });
+  for (const p of players) playerConvert(p);
   const nonPlayers = await readAll('nonplayer.dat', 'nonplayer', 'Loading Non Players');
 
   const staff = await readAll('staff.dat', 'staff', 'Loading Staff', (s, j) => {
@@ -378,4 +394,4 @@ async function loadDatabase(u8, cb = {}) {
   return { compressed, gameDate, blocks, nations, divisions, clubs, firstNames, secondNames, commonNames, players, nonPlayers, staff, contracts };
 }
 
-module.exports = { loadDatabase, BlockReader, SCHEMAS, COMPILED, SIZES, readRecord, playerConvert, decodeCString };
+module.exports = { loadDatabase, BlockReader, SCHEMAS, COMPILED, SIZES, readRecord, playerConvert, ratingFromRaw, isScaled, decodeCString };

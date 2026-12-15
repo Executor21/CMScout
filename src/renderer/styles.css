@@ -128,3 +128,18 @@ dialog.playerDlg { width:540px; }
 .ppanel.big { position:relative; padding-top:14px; }
 button.slBtn { position:absolute; top:2px; right:2px; padding:1px 10px; border:1px solid #fff; background:#1f0f6b; color:#fff; font:11px var(--font); cursor:pointer; }
 button.slBtn:hover { background:#3a2a9a; }
+
+/* ---- Role ratings: report tab + settings dialog */
+.pk.dim { color:#8a8a8a; }
+.pk.best { font-weight:600; }
+.rrGrid { display:grid; grid-template-columns:repeat(4, 1fr); gap:0 22px; }
+.rrRow { display:flex; justify-content:space-between; align-items:center; height:24px; white-space:nowrap; }
+.rrRow select { width:48px; }
+.rrGap { height:14px; }
+.rrNote { margin:8px 0; color:#444; }
+
+/* ---- column drag & drop */
+.hcell { user-select:none; }
+.hcell.dragging { opacity:.45; }
+.dropMark { position:fixed; width:3px; background:#1a73e8; z-index:10000; pointer-events:none; }
+body.colDragging, body.colDragging * { cursor:grabbing !important; }

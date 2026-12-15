@@ -1,6 +1,6 @@
-# CM Scout 3.2 (Electron)
+# CM Scout 4.0.3 (Electron)
 
-Ανακατασκευή του CM Scout 2.00 (Michael Nygreen, Delphi) σε Electron/JavaScript.
+CM Scout 4.0 — εργαλείο scouting για το Championship Manager 01/02 (Electron/JavaScript), εμπνευσμένο από το CM Scout 2.00 του Michael Nygreen και το CM Agent 1.0 του Aidan Chan.
 Διαβάζει saved games του Championship Manager 01/02 και γράφει λίστες `.pls` που **το CM 01/02 διαβάζει κατευθείαν** – δεν χρειάζεται πια το CMScout PLSFixer32.
 
 ## Τι έκανε ο PLSFixer (αποκωδικοποιημένο από το .exe)
@@ -23,6 +23,27 @@
 - `src/core/scoutWeights.js`, `columnDefs.js`, `plsTrailer.js` παράγονται από τον αρχικό Delphi κώδικα (`tools/`)
 - `src/renderer/` UI, `main.js` / `preload.js` Electron
 
+## Νέο στην 4.0.3
+- **Νέος ρόλος Midfielder** στο Role Rating, για κεντρικούς μέσους (θέση Midfielder 15+ και Central 15+). Ως τώρα ο κεντρικός μέσος βαθμολογούνταν μόνο ως Def. Midfielder (κρίσιμα Marking/Positioning/Tackling), κάτι που αδικούσε τους δημιουργικούς μέσους. Οι υπόλοιποι ρόλοι δεν αλλάζουν.
+  - Κρίσιμες (\*): Passing, Teamwork, Work Rate
+  - 5: Anticipation, Consistency, Decisions, Stamina, Technique, Vision
+  - 4: Pressure, Acceleration, Agility, Balance, Long Shots, Movement, Positioning, Tackling
+  - 3: Ambition, Determination, Bravery, Crossing, Dribbling, Finishing, Flair, Heading, Important Matches, Jumping, Marking, Pace, Strength, Left/Right Foot
+  - Αλλάζουν από *Options → Role Rating Settings → Midfielder*. Παλιές ρυθμίσεις χωρίς Midfielder παίρνουν τα προεπιλεγμένα βάρη.
+- Ο ρόλος εμφανίζεται στη στήλη Best Role Rating, στην καρτέλα Report του παίκτη και στην αναζήτηση (*Player Search → Role Ratings → Midfielder*).
+
+## Νέο στην 4.0.2
+- **Διόρθωση στις ιδιότητες τερματοφυλάκων και στα Reflexes/Handling των παικτών.** Ορισμένες ιδιότητες το παιχνίδι τις υπολογίζει με το 1/10 του Current Ability αντί για όλο το CA. Το CM Scout (από την 2.00 ως την 4.0.1) χρησιμοποιούσε CA/12, άλλαζε κανόνα σε Goalkeeper ≥ 15 και έβαζε στον κανόνα και τα One On Ones / Throw Ins. Ο σωστός κανόνας (cm0102.exe, Bosman `schema.json`):
+  - Crossing, Dribbling, Finishing, Marking, Movement, Vision: CA/10 μόνο όταν το Goalkeeper είναι 20.
+  - Handling, Reflexes: CA/10 όταν το Goalkeeper είναι κάτω από 15 (δηλαδή σε κάθε παίκτη γηπέδου).
+  - Όλες οι υπόλοιπες, μαζί με One On Ones και Throw Ins: πάντα όλο το CA.
+- Περίπου 2% των τιμών αλλάζουν κατά 1, κυρίως τα Reflexes των παικτών γηπέδου. Επιβεβαιωμένο στην οθόνη του παιχνιδιού: AEK 2001-07-25.sav, Reflexes Wright/Ivic/Kapsis 3/5/1 (η 4.0.1 έδειχνε 4/6/2)· aa.sav, Ruiz/Kassapis/Nalitzis 2/1/2 και οι ιδιότητες των Barthez/Kahn/Dudek.
+- Η μετατροπή γίνεται πλέον κατευθείαν με τον τύπο του παιχνιδιού και δίνει ίδιες τιμές με τη βιβλιοθήκη cm0102-core σε όλους τους παίκτες τεσσάρων saves (πάνω από 1 εκατομμύριο τιμές).
+- Νέο `test/attributes.test.js` με τους παραπάνω παίκτες. Με `CMSCOUT_TEST_SAVES=<φάκελος με τα .sav>` ελέγχει και τα ίδια τα saves.
+
+## Νέο στην 4.0.1
+- **Διόρθωση στις ιδιότητες 1-20.** Οι 18 ιδιότητες που το save κρατά σε σχέση με το Current Ability (Passing, Tackling, Finishing, Handling κ.ά.) μετατρέπονται πλέον με το CA του ίδιου του παίκτη. Το CM Scout 2.00 και η 4.0.0 έπαιρναν ένα bit από άλλον παίκτη της λίστας, κι έτσι περίπου 3% των τιμών έβγαιναν κατά 1 διαφορετικές από ττο παιχνίδι. Η μετατροπή ταιριάζει τώρα με τον τύπο του cm0102.exe σε όλες τις 41.200 περιπτώσεις (test στο `test/rolerating.test.js`). Αλλάζουν λίγο και τα Scout και Role Ratings.
+
 ## Νέο στην 3.2
 - **Shortlist**: στο παράθυρο του παίκτη υπάρχει πάνω δεξιά το κουμπί *Add To Shortlist* (γίνεται *Remove From Shortlist* αν ο παίκτης είναι ήδη μέσα).
 - Το μενού *Search → Shortlist* (Ctrl+L) και το **αστέρι** στη γραμμή εργαλείων ανοίγουν νέα καρτέλα με τους παίκτες της shortlist. Η καρτέλα κλείνει με το ✕. Στην καρτέλα το πλήκτρο *Delete* αφαιρεί τον επιλεγμένο παίκτη.
@@ -35,3 +56,8 @@
 - Στα φίλτρα Age / Value / Wage / Release Fee, μέγιστο 0 = χωρίς όριο (πριν έβγαζε 0 αποτελέσματα αν έβαζες μόνο ελάχιστο).
 - Το Team Search έχει τις ομάδες σε αλφαβητική σειρά.
 - Η αποθήκευση ρυθμίσεων γίνεται σε JSON (όχι registry).
+
+
+## Role ratings
+
+A **Best Role Rating** column, a **Report** tab in the player window (position ratings and the eight role ratings), **Options > Role Rating Settings** (attribute weights 0-5, `*` = critical attribute, critical limit), search by Best Role Rating and by each role's rating (**Role Ratings** tab of the player search), and column re-ordering by dragging the headers.

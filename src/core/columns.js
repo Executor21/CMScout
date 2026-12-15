@@ -1,6 +1,10 @@
 /* Column model - mirrors TListContents.GetColumnText / GetColumnInteger / CompareNodes of SearchUnit.pas */
 'use strict';
-const defs = require('./columnDefs');
+const baseDefs = require('./columnDefs');
+const RR = require('./roleRating');
+/** Extra column(s) added after the original 76: Best Role Rating (sort tag 4 = role rating, descending) */
+const BEST_ROLE = baseDefs.length;
+const defs = [...baseDefs, ['Best Role Rating', 4, 125]];
 const F = require('./cmfunctions');
 const S = require('./scout');
 
@@ -8,7 +12,7 @@ const NAME = 41, NATION = 43, CLUB = 11, POSITION = 51, ABILITY = 0, POT_ABILITY
   SCOUT = 59, DOB = 20;
 
 /** Initial layout (the layout seen in the original screenshots). */
-const INITIAL_COLUMNS = [NAME, NATION, CLUB, POSITION, DOB, ABILITY, POT_ABILITY, AGE, VALUE, SCOUT];
+const INITIAL_COLUMNS = [NAME, NATION, CLUB, POSITION, DOB, ABILITY, POT_ABILITY, AGE, VALUE, SCOUT, BEST_ROLE];
 /** DEFAULT_COLUMNS of the Delphi source */
 const DEFAULT_COLUMNS = [41, 43, 11, 51, 0, 53, 3, 71, 59];
 
@@ -59,6 +63,7 @@ function getText(col, s, gameDate) {
     case 41: return nameText(s);
     case 20: return F.cmDateToString(s.DateOfBirth);
     case 59: return S.scoutRating(s);
+    case BEST_ROLE: return RR.bestText(s);
     default: return String(getInt(col, s, gameDate));
   }
 }
@@ -81,12 +86,13 @@ function compare(col, a, b, gameDate) {
       return x.day === y.day ? 0 : x.day < y.day ? -1 : 1;
     }
     case 3: { const x = S.scoutRatingDbl(a), y = S.scoutRatingDbl(b); return x === y ? 0 : x > y ? -1 : 1; }
+    case 4: { const x = RR.bestValue(a), y = RR.bestValue(b); return x === y ? 0 : x > y ? -1 : 1; }
     default: return 0;
   }
 }
 
 module.exports = {
   defs, getInt, getText, compare, nameText,
-  NAME, NATION, CLUB, POSITION, ABILITY, POT_ABILITY, AGE, VALUE, SCOUT, DOB,
+  NAME, NATION, CLUB, POSITION, ABILITY, POT_ABILITY, AGE, VALUE, SCOUT, DOB, BEST_ROLE,
   INITIAL_COLUMNS, DEFAULT_COLUMNS,
 };
