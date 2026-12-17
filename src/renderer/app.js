@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-  const { loadDatabase, columns: C, search: S, cm, scout, roles, pls, writers } = window.CM;
+  const { loadDatabase, columns: C, search: S, cm, scout, roles, pls, writers, encodeWindows1252 } = window.CM;
   const api = window.api;
   const ROW_H = 18;
 
@@ -246,7 +246,14 @@
     dlg.showModal();
     return dlg;
   }
-  const alertBox = (message, type = 'info') => api.message({ type, message, title: 'CM Scout' });
+  // Messages use the program's own dialog (same look as the rest), not a Windows message box
+  const ALERT_TITLES = { error: 'CM Scout - Error', warning: 'CM Scout - Warning', info: 'CM Scout' };
+  const alertBox = (message, type = 'info') => new Promise((resolve) => {
+    const body = el('div', { class: 'dlgMsg ' + type },
+      el('span', { class: 'dlgIcon', text: type === 'error' ? '\u2716' : type === 'warning' ? '!' : 'i' }),
+      el('div', { class: 'dlgText', text: String(message) }));
+    openDialog(ALERT_TITLES[type] || ALERT_TITLES.info, body, [{ label: 'OK', def: true, value: 'ok' }], { onClose: () => resolve(true) });
+  });
 
   // ---- number range helper
   function range(label, min, max, [dMin, dMax], extra = {}) {
@@ -697,7 +704,7 @@
 
   function showAbout() {
     openDialog('About CM Scout', el('div', { style: 'width:420px;line-height:1.55' },
-      el('b', { text: 'CM Scout \u2014 Version 4.0.3' }), el('br'),
+      el('b', { text: 'CM Scout \u2014 Version 4.0.6' }), el('br'),
       'A modern scouting and save game tool for Championship Manager 01/02.', el('br'),
       '\u00a9 2026 Executor21', el('br'), el('br'),
       'Credits: Inspired by the original CM Scout 2.0 by Michael Nygreen and by CM Agent 1.0 by Aidan Chan.'), [{ label: 'OK', def: true, value: 'ok' }]);
@@ -727,11 +734,12 @@
       showGauge(false);
       setStatus({ left: state.gameName, mid: '', right: cm.cmDateToString(db.gameDate) });
       updateMenuState();
+      if (db.schemaWarning) alertBox(db.schemaWarning, 'warning');
     } catch (e) {
       console.error(e);
       showGauge(false);
       setStatus({ left: '', mid: '', right: '' });
-      alertBox('An error occured while trying to open the file!\n' + e.message, 'error');
+      alertBox('An error occurred while trying to open the file!\n' + e.message, 'error');
     }
   }
 
@@ -747,8 +755,8 @@
     let res;
     if (ext === '.pls') {
       res = await api.writeFile({ file, data: pls.writeList(state.rows, { interested: !!state.settings.interested, fixForCm0102: true }) });
-    } else if (ext === '.csv') res = await api.writeFile({ file, data: writers.writeCsv(state.rows, cols, get), encoding: 'latin1' });
-    else if (ext === '.txt') res = await api.writeFile({ file, data: writers.writeTxt(state.rows, cols, get), encoding: 'latin1' });
+    } else if (ext === '.csv') res = await api.writeFile({ file, data: encodeWindows1252(writers.writeCsv(state.rows, cols, get)) });
+    else if (ext === '.txt') res = await api.writeFile({ file, data: encodeWindows1252(writers.writeTxt(state.rows, cols, get)) });
     else { alertBox('Unknown file type. Use .pls, .csv or .txt', 'warning'); return; }
     if (!res.ok) { alertBox('Could not write the file: ' + res.error, 'error'); return; }
     state.settings = await api.setSettings({ saveDir: dir });

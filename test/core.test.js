@@ -145,3 +145,22 @@ test('writers', () => {
   assert.equal(txt[4], 'Ann   | 20  |');
   assert.equal(txt[5], 'Bobby | 5   |');
 });
+
+test('text is Windows-1252 (4.0.4): Š š Ž ž ’ read right, and every byte writes back to itself', () => {
+  const { decodeCString, encodeWindows1252 } = require('../src/core/format');
+  assert.equal(decodeCString(Uint8Array.from([0x8a, 0x75, 0x70, 0x75, 0x74, 0]), 0, 6), 'Šuput');
+  assert.equal(decodeCString(Uint8Array.from([0x4f, 0x92, 0x42]), 0, 3), 'O’B');
+  const all = Uint8Array.from({ length: 255 }, (_, i) => i + 1);
+  assert.deepEqual(encodeWindows1252(decodeCString(all, 0, 255)), all);
+  assert.deepEqual(encodeWindows1252('Č'), Uint8Array.from([0x3f]));
+});
+
+test('header versions (4.0.5): 2 and 4 are compressed, 1 and 3 stored, others refused', async () => {
+  const c = Buffer.from(build({ compressed: true })); c.writeInt32LE(2, 0);
+  const d = await core.loadDatabase(new Uint8Array(c), { yieldUI: false });
+  assert.equal(d.compressed, true); assert.equal(d.schemaWarning, null);
+  const u = Buffer.from(build({ compressed: false })); u.writeInt32LE(1, 0);
+  assert.equal((await core.loadDatabase(new Uint8Array(u), { yieldUI: false })).compressed, false);
+  u.writeInt32LE(7, 0);
+  await assert.rejects(core.loadDatabase(new Uint8Array(u), { yieldUI: false }), /version 7/);
+});

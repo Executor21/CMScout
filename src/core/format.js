@@ -25,6 +25,8 @@ const bytes = (n) => ({ bytes: n, size: n });
 const ptrs = (n) => ({ ptrs: n, size: 4 * n });
 
 const SHORT = 26, STANDARD = 51;
+/** the Bosman Edition schema version whose record layout CM Scout reads */
+const SCHEMA_VERSION = 1;
 
 const SCHEMAS = {
   nation: [
@@ -132,14 +134,30 @@ for (const [rec, fields] of Object.entries(SCHEMAS)) {
 }
 
 // ---------------------------------------------------------------- low level helpers
+// The game's text is Windows-1252, one byte a letter (Bosman Edition schema.json "text_encoding"): 0x8A Š, 0x9A š,
+// 0x8E Ž, 0x9E ž, 0x92 ’ ... Up to 4.0.3 CM Scout read it as Latin-1, so those letters showed as control characters.
+// The five bytes Windows-1252 leaves undefined stay themselves, so every byte maps to one character and back.
+const W1252_HIGH = [
+  0x20ac, 0x81, 0x201a, 0x192, 0x201e, 0x2026, 0x2020, 0x2021, 0x2c6, 0x2030, 0x160, 0x2039, 0x152, 0x8d, 0x17d, 0x8f,
+  0x90, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x2dc, 0x2122, 0x161, 0x203a, 0x153, 0x9d, 0x17e, 0x178,
+];
+const BYTE_CHAR = Array.from({ length: 256 }, (_, b) => String.fromCharCode(b >= 0x80 && b < 0xa0 ? W1252_HIGH[b - 0x80] : b));
+const CHAR_BYTE = new Map(BYTE_CHAR.map((c, b) => [c, b]));
+
 function decodeCString(u8, start, len) {
   let end = start;
   const max = start + len;
   while (end < max && u8[end] !== 0) end++;
-  // Windows-1252 is a superset of Latin-1 for the characters the game uses
   let s = '';
-  for (let i = start; i < end; i++) s += String.fromCharCode(u8[i]);
+  for (let i = start; i < end; i++) s += BYTE_CHAR[u8[i]];
   return s;
+}
+
+/** Windows-1252 bytes of a text (for CSV / TXT files that Excel and the game's tools read); unknown letters become '?' */
+function encodeWindows1252(s) {
+  const out = new Uint8Array(s.length);
+  for (let i = 0; i < s.length; i++) { const b = CHAR_BYTE.get(s[i]); out[i] = b === undefined ? 0x3f : b; }
+  return out;
 }
 
 /** Decoder that mimics TCMCompressedFileStream for one sequential read run. */
@@ -262,7 +280,10 @@ async function loadDatabase(u8, cb = {}) {
   const step = async (label) => { status(label); progress(0); if (yieldUI) await tick(); };
 
   const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-  const compressed = dv.getInt32(0, true) === 4;
+  // header version: 1 and 3 store the parts as they are, 2 and 4 compress them (Bosman Edition schema.json save.*_versions)
+  const version = dv.getInt32(0, true);
+  if (![1, 2, 3, 4].includes(version)) throw new Error(`Not a valid CM 01/02 saved game (version ${version})`);
+  const compressed = version === 2 || version === 4;
   const blockCount = dv.getInt32(8, true);
   if (blockCount <= 0 || blockCount > 10000) throw new Error('Not a valid CM 01/02 saved game (bad block count)');
 
@@ -282,6 +303,15 @@ async function loadDatabase(u8, cb = {}) {
     if (!b) throw new Error(`Block ${name} not found in saved game`);
     return b;
   };
+
+  // Bosman Edition (0.8.4 on) writes bosman_schema.dat: its schema_version (+8) changes only when the layout of the
+  // records changes. CM Scout reads the layout of version 1; with another version the values may be read wrong.
+  let schemaWarning = null;
+  const sb = blocks.find((x) => x.name === 'bosman_schema.dat');
+  if (sb && sb.size >= 12) {
+    const sv = new DataView(new BlockReader(u8, compressed, sb.position).read(12).buffer).getUint32(8, true);
+    if (sv !== SCHEMA_VERSION) schemaWarning = `This saved game was written by a CM 01/02 Bosman Edition with schema version ${sv}; CM Scout reads version ${SCHEMA_VERSION}. The records may have changed, so some values shown may be wrong.`;
+  }
 
   // game date lives behind 3944 bytes of general.dat
   const gen = find('general.dat');
@@ -391,7 +421,7 @@ async function loadDatabase(u8, cb = {}) {
   }
 
   progress(100);
-  return { compressed, gameDate, blocks, nations, divisions, clubs, firstNames, secondNames, commonNames, players, nonPlayers, staff, contracts };
+  return { compressed, version, schemaWarning, gameDate, blocks, nations, divisions, clubs, firstNames, secondNames, commonNames, players, nonPlayers, staff, contracts };
 }
 
-module.exports = { loadDatabase, BlockReader, SCHEMAS, COMPILED, SIZES, readRecord, playerConvert, ratingFromRaw, isScaled, decodeCString };
+module.exports = { SCHEMA_VERSION, loadDatabase, BlockReader, SCHEMAS, COMPILED, SIZES, readRecord, playerConvert, ratingFromRaw, isScaled, decodeCString, encodeWindows1252 };

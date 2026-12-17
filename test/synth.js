@@ -97,7 +97,7 @@ function build({ compressed }) {
   add('contract.dat', Buffer.concat([cHead, ...contracts.map((r) => writeRecord('contract', r))]));
 
   const hdr = Buffer.alloc(12 + blocks.length * SIZES.block);
-  hdr.writeInt32LE(compressed ? 4 : 0, 0); hdr.writeInt32LE(blocks.length, 8);
+  hdr.writeInt32LE(compressed ? 4 : 3, 0); hdr.writeInt32LE(blocks.length, 8);
   let pos = hdr.length;
   const payloads = [];
   blocks.forEach((b, i) => {

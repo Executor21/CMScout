@@ -110,8 +110,6 @@ ipcMain.handle('choose-dir', async (_e, initial) => {
   return r.canceled ? null : r.filePaths[0];
 });
 
-ipcMain.handle('message', (_e, { type, title, message }) =>
-  dialog.showMessageBox(win, { type: type || 'info', title: title || 'CM Scout', message, buttons: ['OK'] }).then(() => true));
 
 app.whenReady().then(() => {
   createWindow();

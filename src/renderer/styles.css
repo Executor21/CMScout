@@ -143,3 +143,10 @@ button.slBtn:hover { background:#3a2a9a; }
 .hcell.dragging { opacity:.45; }
 .dropMark { position:fixed; width:3px; background:#1a73e8; z-index:10000; pointer-events:none; }
 body.colDragging, body.colDragging * { cursor:grabbing !important; }
+
+/* message dialog (errors / warnings) */
+.dlgMsg { display:flex; gap:12px; align-items:flex-start; min-width:300px; max-width:520px; padding:4px 2px; }
+.dlgMsg .dlgIcon { flex:none; width:26px; height:26px; border-radius:50%; display:grid; place-items:center; font-weight:700; font-size:14px; color:#fff; background:#2f6fd0; }
+.dlgMsg.warning .dlgIcon { background:#e0a000; }
+.dlgMsg.error .dlgIcon { background:#c9353f; }
+.dlgMsg .dlgText { white-space:pre-wrap; line-height:1.45; padding-top:4px; user-select:text; }

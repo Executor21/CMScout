@@ -24,6 +24,7 @@ var CM = (() => {
       var ptrs = (n) => ({ ptrs: n, size: 4 * n });
       var SHORT = 26;
       var STANDARD = 51;
+      var SCHEMA_VERSION = 1;
       var SCHEMAS = {
         nation: [
           ["ID", "i32"],
@@ -340,13 +341,57 @@ var CM = (() => {
         const expected = SIZES[rec];
         if (off !== expected) throw new Error(`Schema ${rec}: packed size ${off} != expected ${expected}`);
       }
+      var W1252_HIGH = [
+        8364,
+        129,
+        8218,
+        402,
+        8222,
+        8230,
+        8224,
+        8225,
+        710,
+        8240,
+        352,
+        8249,
+        338,
+        141,
+        381,
+        143,
+        144,
+        8216,
+        8217,
+        8220,
+        8221,
+        8226,
+        8211,
+        8212,
+        732,
+        8482,
+        353,
+        8250,
+        339,
+        157,
+        382,
+        376
+      ];
+      var BYTE_CHAR = Array.from({ length: 256 }, (_, b) => String.fromCharCode(b >= 128 && b < 160 ? W1252_HIGH[b - 128] : b));
+      var CHAR_BYTE = new Map(BYTE_CHAR.map((c, b) => [c, b]));
       function decodeCString(u8, start, len) {
         let end = start;
         const max = start + len;
         while (end < max && u8[end] !== 0) end++;
         let s = "";
-        for (let i = start; i < end; i++) s += String.fromCharCode(u8[i]);
+        for (let i = start; i < end; i++) s += BYTE_CHAR[u8[i]];
         return s;
+      }
+      function encodeWindows1252(s) {
+        const out = new Uint8Array(s.length);
+        for (let i = 0; i < s.length; i++) {
+          const b = CHAR_BYTE.get(s[i]);
+          out[i] = b === void 0 ? 63 : b;
+        }
+        return out;
       }
       var BlockReader = class {
         constructor(u8, compressed, position) {
@@ -483,7 +528,9 @@ var CM = (() => {
           if (yieldUI) await tick();
         };
         const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-        const compressed = dv.getInt32(0, true) === 4;
+        const version = dv.getInt32(0, true);
+        if (![1, 2, 3, 4].includes(version)) throw new Error(`Not a valid CM 01/02 saved game (version ${version})`);
+        const compressed = version === 2 || version === 4;
         const blockCount = dv.getInt32(8, true);
         if (blockCount <= 0 || blockCount > 1e4) throw new Error("Not a valid CM 01/02 saved game (bad block count)");
         await step("Loading Blocks");
@@ -502,6 +549,12 @@ var CM = (() => {
           if (!b) throw new Error(`Block ${name} not found in saved game`);
           return b;
         };
+        let schemaWarning = null;
+        const sb = blocks.find((x) => x.name === "bosman_schema.dat");
+        if (sb && sb.size >= 12) {
+          const sv = new DataView(new BlockReader(u8, compressed, sb.position).read(12).buffer).getUint32(8, true);
+          if (sv !== SCHEMA_VERSION) schemaWarning = `This saved game was written by a CM 01/02 Bosman Edition with schema version ${sv}; CM Scout reads version ${SCHEMA_VERSION}. The records may have changed, so some values shown may be wrong.`;
+        }
         const gen = find("general.dat");
         const gr = new BlockReader(u8, compressed, gen.position);
         gr.skip(3944);
@@ -613,9 +666,9 @@ var CM = (() => {
           }
         }
         progress(100);
-        return { compressed, gameDate, blocks, nations, divisions, clubs, firstNames, secondNames, commonNames, players, nonPlayers, staff, contracts };
+        return { compressed, version, schemaWarning, gameDate, blocks, nations, divisions, clubs, firstNames, secondNames, commonNames, players, nonPlayers, staff, contracts };
       }
-      module.exports = { loadDatabase, BlockReader, SCHEMAS, COMPILED, SIZES, readRecord, playerConvert, ratingFromRaw, isScaled, decodeCString };
+      module.exports = { SCHEMA_VERSION, loadDatabase, BlockReader, SCHEMAS, COMPILED, SIZES, readRecord, playerConvert, ratingFromRaw, isScaled, decodeCString, encodeWindows1252 };
     }
   });
 

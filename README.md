@@ -1,4 +1,4 @@
-# CM Scout 4.0.3 (Electron)
+# CM Scout 4.0.6 (Electron)
 
 CM Scout 4.0 — εργαλείο scouting για το Championship Manager 01/02 (Electron/JavaScript), εμπνευσμένο από το CM Scout 2.00 του Michael Nygreen και το CM Agent 1.0 του Aidan Chan.
 Διαβάζει saved games του Championship Manager 01/02 και γράφει λίστες `.pls` που **το CM 01/02 διαβάζει κατευθείαν** – δεν χρειάζεται πια το CMScout PLSFixer32.
@@ -22,6 +22,17 @@ CM Scout 4.0 — εργαλείο scouting για το Championship Manager 01/0
 - `src/core/format.js`  loader .sav (RLE, blocks, εγγραφές) – `columns.js`, `search.js`, `scout.js`, `pls.js`, `writers.js`
 - `src/core/scoutWeights.js`, `columnDefs.js`, `plsTrailer.js` παράγονται από τον αρχικό Delphi κώδικα (`tools/`)
 - `src/renderer/` UI, `main.js` / `preload.js` Electron
+
+## Νέο στην 4.0.6
+- Τα μηνύματα (λάθος στο άνοιγμα ή στο γράψιμο αρχείου, προειδοποίηση για το schema του Bosman, άγνωστος τύπος αρχείου) βγαίνουν πλέον στο δικό του παράθυρο του προγράμματος, με την ίδια εμφάνιση με τα υπόλοιπα, και όχι σε παράθυρο μηνύματος των Windows. Μόνο το Open/Save αρχείου μένει το παράθυρο των Windows.
+
+## Νέο στην 4.0.5
+- Διαβάζει και saves με version 2 στην κεφαλίδα (συμπιεσμένα, παλιότερες εκδόσεις του παιχνιδιού)· μέχρι τώρα συμπιεσμένο θεωρούνταν μόνο το 4. Άγνωστη version → μήνυμα λάθους αντί για σκουπίδια.
+- Save του Bosman Edition με άλλο schema_version από το 1 (bosman_schema.dat): ανοίγει κανονικά με προειδοποίηση ότι κάποιες τιμές μπορεί να είναι λάθος. Το Bosman αλλάζει αυτόν τον αριθμό μόνο όταν αλλάζει η θέση ή το μέγεθος πεδίων.
+- Ελέγχθηκε στα 4 saves του Tasos (Bosman και original, συμπιεσμένα και μη): ίδιες τιμές με το cm0102-core σε όλους τους παίκτες, τα ονόματα και τα συμβόλαια.
+
+## Νέο στην 4.0.4
+- Τα ονόματα διαβάζονται ως Windows-1252, όπως τα αρχεία του παιχνιδιού: Š, š, Ž, ž, ’, – κ.λπ. φαίνονται σωστά (μέχρι την 4.0.3 έβγαιναν ως αόρατοι χαρακτήρες). Τα CSV/TXT γράφονται επίσης σε Windows-1252.
 
 ## Νέο στην 4.0.3
 - **Νέος ρόλος Midfielder** στο Role Rating, για κεντρικούς μέσους (θέση Midfielder 15+ και Central 15+). Ως τώρα ο κεντρικός μέσος βαθμολογούνταν μόνο ως Def. Midfielder (κρίσιμα Marking/Positioning/Tackling), κάτι που αδικούσε τους δημιουργικούς μέσους. Οι υπόλοιποι ρόλοι δεν αλλάζουν.
