@@ -151,3 +151,41 @@ body.colDragging, body.colDragging * { cursor:grabbing !important; }
 .dlgMsg.error .dlgIcon { background:#c9353f; }
 .dlgMsg .dlgText { white-space:pre-wrap; line-height:1.45; padding-top:4px; user-select:text; }
 .im .pk { grid-template-columns: minmax(0,1fr) 66px; }
+
+/* ---- Dark theme (Options > Theme); the light theme above is the default */
+html[data-theme=dark] { --bg:#1c2333; --line:#2d3855; --sel:#27456f; --selText:#fff; color-scheme: dark; }
+html[data-theme=dark], html[data-theme=dark] body { background:#121826; color:#e3e9f5; }
+html[data-theme=dark] #toolbar button:hover:not(:disabled) { border-color:#3f7fc4; background:#27344f; }
+html[data-theme=dark] #toolbar .sep { background:#34415f; }
+html[data-theme=dark] #gridHeader { background:#1c2333; }
+html[data-theme=dark] .hcell:hover { background:#27344f; }
+html[data-theme=dark] .hcell .arrow { color:#9fb0cf; }
+html[data-theme=dark] .hcell.dropTarget { box-shadow: inset 2px 0 #4da3ff; }
+html[data-theme=dark] #grid:focus .row.sel { background:#2f5a94; }
+html[data-theme=dark] .panel { border-right-color:#2d3855; }
+html[data-theme=dark] #gauge { border-color:#3a4766; background:#121826; }
+html[data-theme=dark] dialog { background:#1c2333; color:#e3e9f5; border-color:#3a4766; }
+html[data-theme=dark] dialog::backdrop { background:rgba(0,0,0,.45); }
+html[data-theme=dark] .dlgTitle, html[data-theme=dark] .ptitle { background:#151c2c; border-bottom-color:#2d3855; }
+html[data-theme=dark] .dlgButtons { border-top-color:#2d3855; }
+html[data-theme=dark] button.btn { background:#27344f; color:#e3e9f5; border-color:#3a4766; }
+html[data-theme=dark] button.btn:hover { background:#31426a; border-color:#4da3ff; }
+html[data-theme=dark] button.btn.def { border-color:#4da3ff; }
+html[data-theme=dark] .tab, html[data-theme=dark] .ttab { background:#1c2333; border-color:#2d3855; color:#e3e9f5; }
+html[data-theme=dark] .tab.active, html[data-theme=dark] .ttab.active, html[data-theme=dark] .ptab.active { background:#121826; border-color:#2d3855; }
+html[data-theme=dark] .ttab:hover:not(.active) { background:#27344f; }
+html[data-theme=dark] .ttab .tclose { color:#9fb0cf; }
+html[data-theme=dark] .tabPane, html[data-theme=dark] .pbody { background:#121826; border-color:#2d3855; }
+html[data-theme=dark] fieldset { border-color:#2d3855; }
+html[data-theme=dark] .colList { background:#121826; border-color:#3a4766; }
+html[data-theme=dark] .small, html[data-theme=dark] .rrNote { color:#9fb0cf; }
+html[data-theme=dark] .pk.dim { color:#6f7f9f; }
+html[data-theme=dark] .ppanel { background:#1c2333; border-color:#3a4766; box-shadow: inset -1px -1px #3a4766; }
+html[data-theme=dark] dialog.playerDlg { background:#1c2333; }
+html[data-theme=dark] input[type=text], html[data-theme=dark] input[type=number], html[data-theme=dark] input:not([type]), html[data-theme=dark] select {
+  background:#121826; color:#e3e9f5; border:1px solid #3a4766; }
+html[data-theme=dark] input:focus, html[data-theme=dark] select:focus { outline:1px solid #4da3ff; }
+html[data-theme=dark] button.slBtn { border-color:#4da3ff; }
+html[data-theme=dark] a { color:#6db4ff; }
+html[data-theme=dark] ::-webkit-scrollbar { width:12px; height:12px; } html[data-theme=dark] ::-webkit-scrollbar-thumb { background:#34415f; border-radius:6px; border:2px solid #121826; }
+html[data-theme=dark] ::-webkit-scrollbar-corner, html[data-theme=dark] ::-webkit-scrollbar-track { background:#121826; }

@@ -744,12 +744,23 @@
     dlg.showModal();
   }
 
+  function applyTheme(t, save) {
+    t = t === 'dark' ? 'dark' : 'light';
+    document.documentElement.dataset.theme = t;
+    try { localStorage.setItem('cmscout-theme', t); } catch (e) { /* ignore */ }
+    api.setTheme(t);
+    if (save) api.setSettings({ theme: t }).then((s) => { state.settings = s; });
+  }
+
   function showAbout() {
     openDialog('About CM Scout', el('div', { style: 'width:420px;line-height:1.55' },
-      el('b', { text: 'CM Scout \u2014 Version 4.2.1' }), el('br'),
-      'A modern scouting and save game tool for Championship Manager 01/02.', el('br'),
-      '\u00a9 2026 Executor21', el('br'), el('br'),
-      'Credits: Inspired by the original CM Scout 2.0 by Michael Nygreen and by CM Agent 1.0 by Aidan Chan.'), [{ label: 'OK', def: true, value: 'ok' }]);
+      el('b', { text: 'CM Scout' }), el('br'),
+      'Version 4.3', el('br'), el('br'),
+      'A modern scouting and save game tool for Championship Manager 01/02.', el('br'), el('br'),
+      'Free and open source software (MIT license): everyone can take the code.', el('br'),
+      el('a', { href: 'https://github.com/Executor21/CMScout', target: '_blank', text: 'github.com/Executor21/CMScout' }), el('br'), el('br'),
+      'Credits: Inspired by the original CM Scout 2.0 by Michael Nygreen and by CM Agent 1.0 by Aidan Chan.', el('br'), el('br'),
+      '\u00a9 2026 Executor21'), [{ label: 'OK', def: true, value: 'ok' }]);
   }
 
   // ------------------------------------------------------------------ open / save
@@ -869,10 +880,11 @@
   $('tbPSearch').addEventListener('click', showPlayerSearch);
   $('tbTSearch').addEventListener('click', showTeamSearch);
   $('tbShort').addEventListener('click', showShortlist);
-  api.onMenu((a) => ({ open: openSave, openDatabase, save: saveList, preferences: showPreferences, roleSettings: showRoleSettings, playerSearch: showPlayerSearch, teamSearch: showTeamSearch, shortlist: showShortlist, about: showAbout }[a] || (() => {}))());
+  api.onMenu((a) => ({ open: openSave, openDatabase, save: saveList, preferences: showPreferences, roleSettings: showRoleSettings, playerSearch: showPlayerSearch, teamSearch: showTeamSearch, shortlist: showShortlist, about: showAbout, themeLight: () => applyTheme('light', true), themeDark: () => applyTheme('dark', true) }[a] || (() => {}))());
 
   (async () => {
     state.settings = await api.getSettings();
+    applyTheme(state.settings.theme, false);
     const loc = api.locale();
     numLocale = loc;
     try { scout.setDecimalSeparator(new Intl.NumberFormat(loc).format(1.5).charAt(1) || '.'); } catch (e) { /* keep */ }

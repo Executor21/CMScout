@@ -4,6 +4,7 @@ const { contextBridge, ipcRenderer } = require('electron');
 contextBridge.exposeInMainWorld('api', {
   getSettings: () => ipcRenderer.invoke('settings:get'),
   setSettings: (patch) => ipcRenderer.invoke('settings:set', patch),
+  setTheme: (t) => ipcRenderer.invoke('theme', t),
   setState: (st) => ipcRenderer.invoke('state', st),
   openSave: (dir) => ipcRenderer.invoke('open-save', dir),
   openDatabase: (dir) => ipcRenderer.invoke('open-database', dir),

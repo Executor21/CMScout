@@ -1,5 +1,10 @@
 # Changelog — CM Scout
 
+## 4.3
+- **Dark theme.** Options > Dark Theme / Light Theme; the default stays light. Saved in the settings, also used by every window and dialog.
+- **One look for all the tools.** The same About window everywhere (name, version, short description, free and open source note with a link to the repository, and `© 2026 Executor21` last). Every label, button and heading starts each word with a capital letter, menus included.
+- Menu texts use `…` and capital letters. Rounded version number (4.3).
+
 ## 4.2.1
 - **Λίστα .pls από βάση.** Με ανοιχτή βάση, το Save → .pls ζητά ένα save νέου παιχνιδιού φτιαγμένο από αυτή τη βάση και γράφει τη λίστα γι' αυτό. Ένα save δεν κρατά τα νούμερα της βάσης (φορτώνει μόνο τα πρωταθλήματα που διάλεξες, με νέα σειρά και μετατοπισμένους πίνακες ονομάτων: ο ίδιος παίκτης είναι π.χ. staff 226 στη βάση και 0 στο save), οπότε οι παίκτες βρίσκονται στο save με όνομα, εθνικότητα και ημερομηνία γέννησης (η βάση έχει πραγματική ημερομηνία μόνο για τους πραγματικούς παίκτες· για τους γεννημένους από το παιχνίδι συγκρίνεται η ηλικία ±1). Όσοι δεν φορτώθηκαν σε εκείνο το παιχνίδι μένουν εκτός λίστας (το ξέρεις και το δέχτηκες). Μετά γράφει «X από Y παίκτες».
 - Έλεγχος στη βάση Original 3.9.68 και στο Original.sav: 2.996 παίκτες βρέθηκαν, 0 διφορούμενοι, 2.990 από 2.996 στον ίδιο σύλλογο. Test στο `test/inmatch.test.js`. Δεν δοκιμάστηκε σε Windows ούτε μέσα στο παιχνίδι.

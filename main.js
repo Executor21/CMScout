@@ -5,6 +5,8 @@ const fs = require('fs');
 const { readDatabaseFolder } = require('./dbfolder');
 
 let win = null;
+let theme = 'light';
+const BG = { light: '#ffffff', dark: '#121826' };
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 
 function readSettings() {
@@ -19,19 +21,22 @@ const send = (action) => { if (win && !win.isDestroyed()) win.webContents.send('
 function buildMenu() {
   const template = [
     { label: '&File', submenu: [
-      { id: 'open', label: '&Open Saved Game...', accelerator: 'CmdOrCtrl+O', click: () => send('open') },
-      { id: 'opendb', label: 'Open &Database Folder...', accelerator: 'CmdOrCtrl+D', click: () => send('openDatabase') },
-      { id: 'save', label: '&Save...', accelerator: 'CmdOrCtrl+S', enabled: false, click: () => send('save') },
+      { id: 'open', label: '&Open Saved Game…', accelerator: 'CmdOrCtrl+O', click: () => send('open') },
+      { id: 'opendb', label: 'Open &Database Folder…', accelerator: 'CmdOrCtrl+D', click: () => send('openDatabase') },
+      { id: 'save', label: '&Save…', accelerator: 'CmdOrCtrl+S', enabled: false, click: () => send('save') },
       { type: 'separator' },
       { label: 'E&xit', click: () => app.quit() },
     ] },
     { label: '&Options', submenu: [
-      { id: 'prefs', label: '&Preferences...', click: () => send('preferences') },
-      { id: 'roles', label: '&Role Rating Settings...', click: () => send('roleSettings') },
+      { id: 'prefs', label: '&Preferences…', click: () => send('preferences') },
+      { id: 'roles', label: '&Role Rating Settings…', click: () => send('roleSettings') },
+      { type: 'separator' },
+      { id: 'themeLight', label: '&Light Theme', type: 'radio', checked: theme === 'light', click: () => send('themeLight') },
+      { id: 'themeDark', label: '&Dark Theme', type: 'radio', checked: theme === 'dark', click: () => send('themeDark') },
     ] },
     { label: '&Search', submenu: [
-      { id: 'psearch', label: '&Player Search...', accelerator: 'CmdOrCtrl+F', enabled: false, click: () => send('playerSearch') },
-      { id: 'tsearch', label: '&Team Search...', accelerator: 'CmdOrCtrl+T', enabled: false, click: () => send('teamSearch') },
+      { id: 'psearch', label: '&Player Search…', accelerator: 'CmdOrCtrl+F', enabled: false, click: () => send('playerSearch') },
+      { id: 'tsearch', label: '&Team Search…', accelerator: 'CmdOrCtrl+T', enabled: false, click: () => send('teamSearch') },
       { type: 'separator' },
       { id: 'shortlist', label: '&Shortlist', accelerator: 'CmdOrCtrl+L', enabled: false, click: () => send('shortlist') },
     ] },
@@ -44,10 +49,11 @@ function buildMenu() {
 
 function createWindow() {
   const s = readSettings();
+  theme = s.theme === 'dark' ? 'dark' : 'light';
   const b = s.bounds || {};
   win = new BrowserWindow({
     width: b.width || 1110, height: b.height || 760, x: b.x, y: b.y, minWidth: 700, minHeight: 450,
-    title: 'CM Scout', backgroundColor: '#ffffff',
+    title: 'CM Scout', backgroundColor: BG[theme],
     icon: path.join(__dirname, 'build', 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
@@ -66,6 +72,12 @@ function createWindow() {
 }
 
 // ---------------------------------------------------------------- IPC
+ipcMain.handle('theme', (_e, t) => {
+  theme = t === 'dark' ? 'dark' : 'light';
+  if (win && !win.isDestroyed()) win.setBackgroundColor(BG[theme]);
+  const menu = Menu.getApplicationMenu(), it = menu && menu.getMenuItemById(theme === 'dark' ? 'themeDark' : 'themeLight');
+  if (it) it.checked = true;
+});
 ipcMain.handle('settings:get', () => readSettings());
 ipcMain.handle('settings:set', (_e, patch) => { const cur = { ...readSettings(), ...patch }; writeSettings(cur); return cur; });
 
