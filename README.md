@@ -1,4 +1,4 @@
-# CM Scout 4.0.6 (Electron)
+# CM Scout 4.1.0 (Electron)
 
 CM Scout 4.0 — εργαλείο scouting για το Championship Manager 01/02 (Electron/JavaScript), εμπνευσμένο από το CM Scout 2.00 του Michael Nygreen και το CM Agent 1.0 του Aidan Chan.
 Διαβάζει saved games του Championship Manager 01/02 και γράφει λίστες `.pls` που **το CM 01/02 διαβάζει κατευθείαν** – δεν χρειάζεται πια το CMScout PLSFixer32.
@@ -16,12 +16,19 @@ CM Scout 4.0 — εργαλείο scouting για το Championship Manager 01/0
     npm install
     npm start            # τρέχει την εφαρμογή
     npm test             # unit tests
-    npm run dist         # portable + installer στο dist/ (σε Windows)
+    npm run dist         # portable x64 στο dist/
+    npm run dist32       # portable x32 στο dist/
 
 ## Δομή
-- `src/core/format.js`  loader .sav (RLE, blocks, εγγραφές) – `columns.js`, `search.js`, `scout.js`, `pls.js`, `writers.js`
+- `src/core/format.js`  μετατρέπει τους πίνακες του cm0102-core (save ή βάση) στις εγγραφές του CM Scout – `columns.js`, `search.js`, `scout.js`, `pls.js`, `writers.js`
 - `src/core/scoutWeights.js`, `columnDefs.js`, `plsTrailer.js` παράγονται από τον αρχικό Delphi κώδικα (`tools/`)
 - `src/renderer/` UI, `main.js` / `preload.js` Electron
+
+## Νέο στην 4.1.0
+- **Ο κοινός πυρήνας cm0102-core 0.2.0.** Το CM Scout δεν έχει πια δικό του αναγνώστη: το save (κεφαλίδα, συμπίεση, εγγραφές, συμβόλαια, ημερομηνία, κανόνας 1-20) το διαβάζει ο ίδιος πυρήνας με το CM Save Editor, με τα ονόματα πεδίων του schema.json του Bosman 0.8.10. Ελέγχθηκε στα 4 saves σου (Bosman και original, συμπιεσμένα και μη): κάθε πεδίο κάθε εγγραφής ίδιο με την 4.0.6.
+- **File → Open Database Folder... (Ctrl+D).** Ανοίγει και βάση (φάκελο με index.dat: το Data του παιχνιδιού, μια βάση του Bosman, Update Team, Saturn, παλιές βάσεις). Όλες οι 69 βάσεις των zip σου ανοίγουν. Οι ηλικίες και οι ημερομηνίες είναι αυτές ενός νέου παιχνιδιού στη σεζόν της βάσης (μια βάση 2026/27 κρατά ημερομηνίες του 2001 και το παιχνίδι τις μετακινεί 25 χρόνια· το ίδιο κάνει και το CM Scout). Μετά το άνοιγμα ένα μήνυμα λέει τι βάση είναι (π.χ. «October 2026» του Bosman) και αν την παίζει το Championship Manager 01/02 και το Bosman Edition, με τους λόγους.
+- Σε βάση δεν υπάρχουν συμβόλαια (οι στήλες τους μένουν κενές) και οι ιδιότητες είναι όπως τις κρατά η βάση (1-20· 0 = τις αφήνει στο παιχνίδι). Λίστα .pls γράφεται μόνο από save· από βάση γράφεις .csv ή .txt.
+- `lib/cm0102-core` = ο πυρήνας (compiled), `dbfolder.js` = άνοιγμα βάσης στο main process. Νέα tests: `test/database.test.js` (με `CMSCOUT_TEST_DBS=<φάκελος>` ανοίγει όλες τις βάσεις), `test/smoke-db.js` (παράθυρο).
 
 ## Νέο στην 4.0.6
 - Τα μηνύματα (λάθος στο άνοιγμα ή στο γράψιμο αρχείου, προειδοποίηση για το schema του Bosman, άγνωστος τύπος αρχείου) βγαίνουν πλέον στο δικό του παράθυρο του προγράμματος, με την ίδια εμφάνιση με τα υπόλοιπα, και όχι σε παράθυρο μηνύματος των Windows. Μόνο το Open/Save αρχείου μένει το παράθυρο των Windows.

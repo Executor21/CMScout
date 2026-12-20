@@ -1,17 +1,17 @@
 /*
- * CM 01/02 saved-game reader (port of the Delphi CMDatabase component by Michael Nygreen).
+ * CM Scout's model of a saved game or a database, read through the shared library cm0102-core (4.1.0 on).
  *
- * File layout
- *   int32  compressed flag (4 = RLE-compressed)
- *   int32  (ignored)
- *   int32  block count
- *   block[count]  { int32 position, int32 size, char[260] name }   (268 bytes each)
+ * cm0102-core (lib/cm0102-core, the compiled library) reads the save container, the RLE parts, the records by the
+ * field names of the Bosman Edition schema.json, the contracts, the game date and the 1-20 rating rule. This file
+ * only turns those tables into the records the rest of CM Scout uses (the names of the Delphi CMDatabase component
+ * by Michael Nygreen: Name, ShortName, CurrentAbility, ...), so columns, searches and lists are unchanged.
  *
- * Every block is addressed by its *raw* file position. When the file is compressed the data of a
- * block is decoded from that position with a tiny RLE scheme:
- *     byte <= 128 : literal byte
- *     byte  > 128 : run of (byte - 128) copies of the following byte
- * `size` is the size of the block after decompression.
+ * A database (a Data folder of 20 .dat files) loads the same way: its staff are the 157-byte staff_file form (SI
+ * data) or the 110-byte form (Update Team databases), its ratings are already 1-20, and it has no contracts. Ages are
+ * those of a new game: the dates of the data are for the database profile's year (2001 for nearly every database).
+ *
+ * SCHEMAS below is CM Scout's view of each record (names and the original packed offsets); test/synth.js builds
+ * synthetic saves from it.
  */
 'use strict';
 
@@ -26,7 +26,7 @@ const ptrs = (n) => ({ ptrs: n, size: 4 * n });
 
 const SHORT = 26, STANDARD = 51;
 /** the Bosman Edition schema version whose record layout CM Scout reads */
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 1;   // schema.json version that cm0102-core reads
 
 const SCHEMAS = {
   nation: [
@@ -133,209 +133,242 @@ for (const [rec, fields] of Object.entries(SCHEMAS)) {
   if (off !== expected) throw new Error(`Schema ${rec}: packed size ${off} != expected ${expected}`);
 }
 
-// ---------------------------------------------------------------- low level helpers
-// The game's text is Windows-1252, one byte a letter (Bosman Edition schema.json "text_encoding"): 0x8A Š, 0x9A š,
-// 0x8E Ž, 0x9E ž, 0x92 ’ ... Up to 4.0.3 CM Scout read it as Latin-1, so those letters showed as control characters.
-// The five bytes Windows-1252 leaves undefined stay themselves, so every byte maps to one character and back.
-const W1252_HIGH = [
-  0x20ac, 0x81, 0x201a, 0x192, 0x201e, 0x2026, 0x2020, 0x2021, 0x2c6, 0x2030, 0x160, 0x2039, 0x152, 0x8d, 0x17d, 0x8f,
-  0x90, 0x2018, 0x2019, 0x201c, 0x201d, 0x2022, 0x2013, 0x2014, 0x2dc, 0x2122, 0x161, 0x203a, 0x153, 0x9d, 0x17e, 0x178,
-];
-const BYTE_CHAR = Array.from({ length: 256 }, (_, b) => String.fromCharCode(b >= 0x80 && b < 0xa0 ? W1252_HIGH[b - 0x80] : b));
-const CHAR_BYTE = new Map(BYTE_CHAR.map((c, b) => [c, b]));
+// ---------------------------------------------------------------- the shared library
+const core = require('../../lib/cm0102-core/dist/src');
+const SCHEMA_JSON = require('../../lib/cm0102-core/schema/schema.json');
+let schemaCache = null;
+/** schema.json of CM 01/02 Bosman Edition 0.8.10 (the copy that comes with cm0102-core) */
+function schema() { return schemaCache || (schemaCache = core.loadSchema(SCHEMA_JSON)); }
 
-function decodeCString(u8, start, len) {
-  let end = start;
-  const max = start + len;
-  while (end < max && u8[end] !== 0) end++;
-  let s = '';
-  for (let i = start; i < end; i++) s += BYTE_CHAR[u8[i]];
-  return s;
-}
+/** The text at `start`, at most `len` bytes, up to the first 0 byte (Windows-1252, as the game's files) */
+function decodeCString(u8, start, len) { return core.decodeText(u8, start, len); }
 
 /** Windows-1252 bytes of a text (for CSV / TXT files that Excel and the game's tools read); unknown letters become '?' */
 function encodeWindows1252(s) {
-  const out = new Uint8Array(s.length);
-  for (let i = 0; i < s.length; i++) { const b = CHAR_BYTE.get(s[i]); out[i] = b === undefined ? 0x3f : b; }
-  return out;
+  const out = [];
+  for (const ch of s) { let b; try { b = core.encodeTextBytes(ch); } catch (e) { b = [0x3f]; } out.push(b.length === 1 ? b[0] : 0x3f); }
+  return Uint8Array.from(out);
 }
 
-/** Decoder that mimics TCMCompressedFileStream for one sequential read run. */
-class BlockReader {
-  constructor(u8, compressed, position) {
-    this.u8 = u8;
-    this.compressed = compressed;
-    this.pos = position;      // raw position
-    this.runLeft = 0;         // bytes left in the current run
-    this.runValue = 0;
-  }
-  /** Reads `count` decoded bytes into a new Uint8Array. */
-  read(count) {
-    const out = new Uint8Array(count);
-    if (!this.compressed) {
-      out.set(this.u8.subarray(this.pos, this.pos + count));
-      this.pos += count;
-      return out;
-    }
-    let n = 0;
-    const u8 = this.u8;
-    while (n < count) {
-      if (this.runLeft > 0) {
-        const take = Math.min(this.runLeft, count - n);
-        out.fill(this.runValue, n, n + take);
-        n += take;
-        this.runLeft -= take;
-        continue;
-      }
-      if (this.pos >= u8.length) throw new Error('Unexpected end of file while decompressing');
-      const b = u8[this.pos++];
-      if (b <= 128) {
-        out[n++] = b;
-      } else {
-        this.runLeft = b - 128;
-        this.runValue = u8[this.pos++];
-      }
-    }
-    return out;
-  }
-  skip(count) { this.read(count); }
-}
-
-function readRecord(compiled, u8, base, size) {
-  const dv = new DataView(u8.buffer, u8.byteOffset + base, size);
-  const rec = {};
-  for (const f of compiled) {
-    const d = f.def, o = f.offset;
-    if (o + d.size > size) break; // field lives only in memory in the Delphi version
-    if (d.str !== undefined) rec[f.name] = decodeCString(u8, base + o, d.str);
-    else if (d.bytes !== undefined) rec[f.name] = u8.slice(base + o, base + o + d.bytes);
-    else if (d.ptrs !== undefined) {
-      const arr = new Array(d.ptrs);
-      for (let i = 0; i < d.ptrs; i++) arr[i] = dv.getInt32(o + 4 * i, true);
-      rec[f.name] = arr;
-    } else {
-      switch (d.kind) {
-        case 'i32': case 'ptr': rec[f.name] = dv.getInt32(o, true); break;
-        case 'u16': rec[f.name] = dv.getUint16(o, true); break;
-        case 'u8': rec[f.name] = dv.getUint8(o); break;
-        case 'i8': rec[f.name] = dv.getInt8(o); break;
-        case 'bool': rec[f.name] = dv.getUint8(o) !== 0; break;
-        case 'f64': rec[f.name] = dv.getFloat64(o, true); break;
-        case 'date': rec[f.name] = { day: dv.getUint16(o, true), year: dv.getUint16(o + 2, true), leap: dv.getInt32(o + 4, true) }; break;
-        default: throw new Error('bad kind ' + d.kind);
-      }
-    }
-  }
-  return rec;
-}
-
-// ---------------------------------------------------------------- attribute conversion (PlayerConvert)
-// Attribute "decryption": the save file stores 18 attributes as s8 bytes relative to the player's OWN current ability.
-// The game shows them with one formula (cm0102.exe 0x538bc0, 0x543540, 0x544380; Bosman schema.json tables.player.save.ratings):
+// ---------------------------------------------------------------- attribute conversion
+// The save stores 18 attributes as s8 bytes relative to the player's own current ability; cm0102-core's playerRating
+// gives what the game shows (schema.json tables.player.save.ratings: cm0102.exe 0x538bc0, 0x543540, 0x544380):
 //   x = 10 + 0.05 * (2 * raw + a),  rating = trunc(clamp((x + 0.1 x^2) / 3 + 0.5, 1, 20))
-// a is the current ability, or a tenth of it for some fields:
-//   Crossing, Dribbling, Finishing, Marking, Movement, Vision  when the Goalkeeper position rating is 20
-//   Handling, Reflexes                                         when the Goalkeeper position rating is below 15
-// Everything else (One On Ones and Throw Ins too) always uses the full current ability.
-// CM Scout 2.00 - 4.0.1 used CA/12 instead of CA/10, switched at Goalkeeper >= 15 instead of == 20 / < 15, and also scaled
-// One On Ones and Throw Ins; that put ~2 % of the shown values (mostly Reflexes of outfield players) one point off.
-const RELATIVE = ['Anticipation', 'Crossing', 'Decisions', 'Dribbling', 'Finishing', 'Handling', 'Heading', 'LongShots',
-  'Marking', 'Movement', 'OneOnOnes', 'Passing', 'Penalties', 'Positioning', 'Reflexes', 'Tackling', 'ThrowIns', 'Vision'];
-const SCALED_WHEN_GK20 = new Set(['Crossing', 'Dribbling', 'Finishing', 'Marking', 'Movement', 'Vision']);
-const SCALED_WHEN_GK_BELOW15 = new Set(['Handling', 'Reflexes']);
+// a is the current ability, or a tenth of it for Crossing, Dribbling, Finishing, Marking, Movement, Vision when the
+// Goalkeeper rating is 20, and for Handling, Reflexes when it is below 15 (confirmed on the game's screen).
+const PLAYER_FIELDS = {
+  ID: 'id', SquadNumber: 'unknown_04', CurrentAbility: 'current_ability', PotentialAbility: 'potential_ability',
+  HomeReputation: 'home_reputation', CurrentReputation: 'current_reputation', WorldReputation: 'world_reputation',
+  Goalkeeper: 'goalkeeper', Sweeper: 'sweeper', Defender: 'defender', DefensiveMidfielder: 'defensive_midfielder',
+  Midfielder: 'midfielder', AttackingMidfielder: 'attacking_midfielder', Attacker: 'attacker', WingBack: 'wing_back',
+  RightSide: 'right_side', LeftSide: 'left_side', Central: 'centre', FreeRole: 'free_role',
+  Acceleration: 'acceleration', Aggression: 'aggression', Agility: 'agility', Anticipation: 'anticipation', Balance: 'balance',
+  Bravery: 'bravery', Consistency: 'consistency', Corners: 'corners', Crossing: 'crossing', Decisions: 'decisions',
+  Dirtiness: 'dirtiness', Dribbling: 'dribbling', Finishing: 'finishing', Flair: 'flair', FreeKicks: 'free_kicks',
+  Handling: 'handling', Heading: 'heading', ImportantMatches: 'important_matches', InjuryProneness: 'injury_proneness',
+  Jumping: 'jumping', Leadership: 'leadership', LeftFoot: 'left_foot', LongShots: 'long_shots', Marking: 'marking',
+  Movement: 'movement', NaturalFitness: 'natural_fitness', OneOnOnes: 'one_on_ones', PlayerPace: 'pace', Passing: 'passing',
+  Penalties: 'penalties', Positioning: 'positioning', Reflexes: 'reflexes', RightFoot: 'right_foot', Stamina: 'stamina',
+  Strength: 'strength', Tackling: 'tackling', Teamwork: 'teamwork', Technique: 'technique', ThrowIns: 'throw_ins',
+  Versatility: 'versatility', Vision: 'vision', WorkRate: 'work_rate', PlayerMorale: 'unknown_45',
+};
+const RELATIVE = core.relativeFields(schema()).map((c) => Object.keys(PLAYER_FIELDS).find((k) => PLAYER_FIELDS[k] === c));
 
-/** The 1-20 rating the game shows for a relative attribute byte `raw` (s8) with ability term `a`. */
-function ratingFromRaw(raw, a) {
-  if (raw > 127) raw -= 256;
-  const x = 10 + 0.05 * (2 * raw + a);
-  const v = (x + 0.1 * x * x) / 3 + 0.5;
-  return Math.trunc(Math.min(20, Math.max(1, v)));
-}
-
-/** true when field k uses a tenth of the current ability for a player with this Goalkeeper rating */
-function isScaled(k, goalkeeper) {
-  return (goalkeeper === 20 && SCALED_WHEN_GK20.has(k)) || (goalkeeper < 15 && SCALED_WHEN_GK_BELOW15.has(k));
-}
-
+/** The 1-20 rating the game shows for a relative attribute byte `raw` (s8) with ability term `a` */
+function ratingFromRaw(raw, a) { return core.ratingFromRaw(schema(), raw > 127 ? raw - 256 : raw, a); }
+/** true when field k (CM Scout's name) uses a tenth of the current ability for a player with this Goalkeeper rating */
+function isScaled(k, goalkeeper) { return core.isScaled(schema(), PLAYER_FIELDS[k] || k, goalkeeper); }
+/** Turns the relative bytes of a player record (as the save holds them) into the 1-20 ratings the game shows */
 function playerConvert(p) {
-  const ca = p.CurrentAbility;
+  const ctx = { currentAbility: p.CurrentAbility, goalkeeper: p.Goalkeeper };
   for (const k of RELATIVE) {
     if (p[k] === undefined) continue;
-    p[k] = ratingFromRaw(p[k], isScaled(k, p.Goalkeeper) ? ca * 0.1 : ca);
+    p[k] = core.playerRating(schema(), PLAYER_FIELDS[k], p[k] > 127 ? p[k] - 256 : p[k], ctx);
   }
 }
 
-// ---------------------------------------------------------------- database loader
-const tick = () => new Promise((r) => setTimeout(r, 0));
+// ---------------------------------------------------------------- CM Scout records from the library's tables
+// Each entry: CM Scout's field -> the schema.json field (name, or [name, element]); CM Scout's type then shapes the
+// value as CM Scout always read it (u8 / u16 unsigned, i8 signed, one-letter texts, dates with an unsigned day).
+const u8v = (v) => v & 0xff, u16v = (v) => v & 0xffff, i8v = (v) => (v << 24) >> 24;
+const chr = (v) => (v ? core.decodeText(Uint8Array.of(v), 0, 1) : '');
+const asDate = (d) => (d ? { day: d.day & 0xffff, year: d.year, leap: d.leap | 0 } : { day: 0, year: 0, leap: 0 });
+/** an i32 kept in four u8 bytes of the schema (still unknown there) */
+const i32of = (b) => (b[0] | (b[1] << 8) | (b[2] << 16) | (b[3] << 24));
+
+const NATION = {
+  ID: 'id', Name: 'name', GenderName: ['unknown_037', chr], ShortName: 'second_name', GenderShortName: ['unknown_052', chr],
+  ThreeLetterName: 'code', Nationality: 'nationality', Continent: 'continent', Region: 'sub_region', ActualRegion: 'region',
+  FirstLanguage: 'language_1', SecondLanguage: 'language_2', ThirdLanguage: 'language_3', Capital: 'city',
+  StateOfDevelopment: 'state_of_development', GroupMembership: 'eu_membership', NationalStadium: 'stadium',
+  GameImportance: 'game_importance', LeagueStandard: 'league_standard', NumberClubs: 'number_of_clubs',
+  NumberStaff: 'number_of_staff', UpdateDay: ['unknown_08c', (a) => a[0] | (a[1] << 8)], Reputation: 'reputation',
+  ForeColour1: ['colours', 0], BackColour1: ['colours', 1], ForeColour2: ['colours', 2], BackColour2: ['colours', 3],
+  ForeColour3: ['colours', 4], BackColour3: ['colours', 5], FIFACoefficient: 'fifa_ranking_points',
+  FIFACoefficient91: ['fifa_points_past', 0], FIFACoefficient92: ['fifa_points_past', 1], FIFACoefficient93: ['fifa_points_past', 2],
+  FIFACoefficient94: ['fifa_points_past', 3], FIFACoefficient95: ['fifa_points_past', 4], FIFACoefficient96: 'fifa_points_this_year',
+  UEFACoefficient91: ['uefa_coefficients', 0], UEFACoefficient92: ['uefa_coefficients', 1], UEFACoefficient93: ['uefa_coefficients', 2],
+  UEFACoefficient94: ['uefa_coefficients', 3], UEFACoefficient95: ['uefa_coefficients', 4], UEFACoefficient96: ['uefa_coefficients', 5],
+  Rival1: ['rivals', 0], Rival2: ['rivals', 1], Rival3: ['rivals', 2], LeagueSelected: 'league_flags',
+  ShortlistOffset: ['unknown_11d_4', i32of], GamesPlayed: 'fifa_matches_this_year',
+};
+const DIVISION = {
+  ID: 'id', Name: 'name', GenderName: ['unknown_37', chr], ShortName: 'short_name', GenderShortName: ['unknown_52', chr],
+  ThreeLetterName: [['b53', 'unknown_54'], (a, b) => core.decodeText(Uint8Array.of(a, ...b), 0, 4)],
+  Scope: 'b57', Selected: 'b58', Continent: 'continent', Nation: 'nation', ForeColour: ['colours', 0], BackColour: ['colours', 1],
+  Reputation: 'level',
+};
+const CLUB = {
+  ID: 'id', Name: 'name', GenderName: ['unknown_037', chr], ShortName: 'short_name', ShortGenderName: ['unknown_052', chr],
+  Nation: 'nation', Division: 'division', LastDivision: 'last_division', LastPosition: 'unknown_05f', ReserveDivision: 'comp_060',
+  ProfessionalStatus: ['unknown_064', 0], Cash: ['unknown_064', (a) => i32of(a.slice(1))], Stadium: 'stadium',
+  OwnStadium: 'unknown_06d', ReserveStadium: 'stadium_06e', MatchDay: 'unknown_072', Attendance: 'unknown_073',
+  MinAttendance: 'unknown_077', MaxAttendance: 'unknown_07b', Training: 'unknown_07f', Reputation: 'reputation', PLC: 'unknown_082',
+  ForeColour1: ['colours', 0], BackColour1: ['colours', 1], ForeColour2: ['colours', 2], BackColour2: ['colours', 3],
+  ForeColour3: ['colours', 4], BackColour3: ['colours', 5],
+  FavStaff1: ['staff_09b', 0], FavStaff2: ['staff_09b', 1], FavStaff3: ['staff_09b', 2],
+  DisStaff1: ['staff_09b', 3], DisStaff2: ['staff_09b', 4], DisStaff3: ['staff_09b', 5],
+  Rival1: ['clubs_0b3', 0], Rival2: ['clubs_0b3', 1], Rival3: ['clubs_0b3', 2],
+  Chairman: 'chairman', Directors: 'directors', Manager: 'manager', AssistantManager: 'assistant', Squad: 'squad',
+  Coaches: 'coaches', Scouts: 'scouts', Physios: 'physios', EuroFlag: 'unknown_1db', EuroSeeding: 'unknown_1df', TeamSelected: 'team',
+  TacticTraining: ['unknown_230', (a) => [0, 1, 2, 3].map((i) => i32of(a.slice(4 * i)))],
+  TacticSelected: ['unknown_230', (a) => i32of(a.slice(16))], HasLinkedClub: 'in_league',
+};
+const NAME = { Name: 'name', ID: 'id', Nation: 'nation_id', Count: 'count' };
+const NONPLAYER = {
+  ID: 'id', CurrentAbility: 'current_ability', PotentialAbility: 'potential_ability', HomeReputation: 'home_reputation',
+  CurrentReputation: 'current_reputation', WorldReputation: 'world_reputation',
+  ...Object.fromEntries(['Attacking', 'Business', 'Coaching', 'CoachingGks', 'CoachingTechnique', 'Directness', 'Discipline',
+    'FreeRoles', 'Interference', 'Judgement', 'JudgingPotential', 'ManHandling', 'Marking', 'Motivating', 'Offside', 'Patience',
+    'Physiotherapy', 'Pressing', 'Resources', 'Tactics', 'Youngsters'].map((n, i) => [n, ['unknown_0e', i]])),
+  ...Object.fromEntries(['Goalkeeper', 'Sweeper', 'Defender', 'DefensiveMidfielder', 'Midfielder', 'AttackingMidfielder',
+    'Attacker', 'WingBack'].map((n, i) => [n, ['staff', i]])),
+  Formation: 'unknown_43',
+};
+const STAFF = {
+  ID: 'id', FirstName: 'first_name', SecondName: 'second_name', CommonName: 'common_name', DateOfBirth: 'born', YearOfBirth: 'age',
+  Nation: 'nation', SecondNation: 'nation2', IntApps: 'b22', IntGoals: 'b23', NationalJob: 'national_club', JobForNation: 'national_job',
+  DateJoinedNation: 'd29', DateExpiresNation: 'd31', ClubJob: 'club', JobForClub: 'club_job', DateJoinedClub: 'date_joined',
+  DateExpiresClub: 'contract_end', Wage: 'wage', Value: 'value', Adaptability: 'adaptability', Ambition: 'ambition',
+  Determination: 'determination', Loyality: 'loyalty', Pressure: 'pressure', Professionalism: 'professionalism',
+  Sportsmanship: 'sportsmanship', Temperament: 'temperament', PlayingSquad: 'b5e', Classification: 'b5f', ClubValuation: 'b60',
+  Player: 'player', StaffPreferences: 'prefs', NonPlayer: 'non_player', SquadSelectedFor: 'b6d',
+};
+const CONTRACT = {
+  ID: 'staff', Club: 'club', Unknown1: ['signing_on_fee', (v) => Uint8Array.of(v & 0xff, (v >> 8) & 0xff, (v >> 16) & 0xff, (v >>> 24) & 0xff)],
+  Wage: 'wage', GoalBonus: 'goal_bonus', AssistBonus: 'assist_bonus', CleanSheetBonus: 'clean_sheet_bonus',
+  NonPromotionRC: 'clause_non_promotion', MinimumFeeRC: 'clause_minimum_fee', NonPlayingRC: 'clause_non_playing',
+  RelegationRC: 'clause_relegation', ManagerJobRC: 'clause_manager_job', ReleaseFee: 'release_clause_fee',
+  DateStarted: 'start_date', ContractExpires: 'end_date', ContractType: 'type_and_flags', Unknown2: 54,
+  LeavingOnBosman: ['leaving_on_free', (v) => v !== 0], TransferArrangedFor: 'unknown_4a', TransferStatus: 'transfer_status',
+  SquadStatus: 'squad_status_and_fluency',
+};
 
 /**
- * Loads a saved game.
- * @param {Uint8Array} u8 raw file contents
- * @param {{onStatus?:(s:string)=>void, onProgress?:(p:number)=>void}} [cb]
+ * A reader of CM Scout records of one record kind from a library table. Fields the table does not have (the database
+ * form of staff has no prefs) read as 0 or empty, as a zero-filled record would.
  */
-async function loadDatabase(u8, cb = {}) {
+function recordReader(table, rec, map) {
+  const fields = COMPILED[rec];
+  const getters = fields.map((f) => {
+    const d = f.def, how = map[f.name];
+    let get;
+    if (typeof how === 'number') {
+      const n = d.bytes; get = (r) => table.rowBytes(r).slice(how, how + n);
+    } else if (how !== undefined) {
+      const [names, arg] = Array.isArray(how) ? how : [how, undefined];
+      const list = Array.isArray(names) ? names : [names];
+      if (list.every((n) => table.hasField(n))) {
+        if (typeof arg === 'number') get = (r) => table.get(r, list[0], arg);
+        else if (typeof arg === 'function') get = (r) => arg(...list.map((n) => table.get(r, n)));
+        else get = (r) => table.get(r, list[0]);
+      }
+    }
+    // shape the value as CM Scout's type
+    let shape = (v) => v;
+    if (d.str !== undefined) shape = (v) => (v === undefined ? '' : v);
+    else if (d.ptrs !== undefined) shape = (v) => (Array.isArray(v) ? v : new Array(d.ptrs).fill(-1));
+    else if (d.bytes !== undefined) shape = (v) => v || new Uint8Array(d.bytes);
+    else if (d.kind === 'u8') shape = (v) => u8v(v || 0);
+    else if (d.kind === 'u16') shape = (v) => u16v(v || 0);
+    else if (d.kind === 'i8') shape = (v) => i8v(v || 0);
+    else if (d.kind === 'date') shape = asDate;
+    else if (d.kind === 'bool') shape = (v) => !!v;
+    else shape = (v) => (v === undefined ? 0 : v);
+    return [f.name, get, shape];
+  });
+  return (row) => {
+    const o = {};
+    for (const [name, get, shape] of getters) o[name] = shape(get ? get(row) : undefined);
+    return o;
+  };
+}
+
+// ---------------------------------------------------------------- loader
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+/** The game's age rule at a new game: the dates of the data are for `year`, and the game counts ages on day 194 */
+function newGameDate(year) { return { day: 194, year, leap: 0 }; }
+
+/**
+ * Loads a saved game (bytes of a .sav) or a database ({ files: { 'staff.dat': bytes, ... }, dataYear, seasonYear }).
+ * dataYear: the year the dates of the data are for; seasonYear: the season a new game on it starts (dates move by the
+ * difference, as the game moves them).
+ * @param {Uint8Array | {files: Record<string, Uint8Array>, dataYear?: number, seasonYear?: number}} input
+ * @param {{onStatus?:(s:string)=>void, onProgress?:(p:number)=>void, yieldUI?:boolean}} [cb]
+ */
+async function loadDatabase(input, cb = {}) {
   const status = cb.onStatus || (() => {});
   const progress = cb.onProgress || (() => {});
   const yieldUI = cb.yieldUI !== false;
   const step = async (label) => { status(label); progress(0); if (yieldUI) await tick(); };
+  const sch = schema();
 
-  const dv = new DataView(u8.buffer, u8.byteOffset, u8.byteLength);
-  // header version: 1 and 3 store the parts as they are, 2 and 4 compress them (Bosman Edition schema.json save.*_versions)
-  const version = dv.getInt32(0, true);
-  if (![1, 2, 3, 4].includes(version)) throw new Error(`Not a valid CM 01/02 saved game (version ${version})`);
-  const compressed = version === 2 || version === 4;
-  const blockCount = dv.getInt32(8, true);
-  if (blockCount <= 0 || blockCount > 10000) throw new Error('Not a valid CM 01/02 saved game (bad block count)');
-
+  let src, kind, gameDate, dataYear = null, shift = 0, schemaWarning = null, compressed = false, version = 0, blocks = [], game = null;
   await step('Loading Blocks');
-  const blocks = [];
-  for (let j = 0; j < blockCount; j++) {
-    const base = 12 + j * SIZES.block;
-    if (base + SIZES.block > u8.length) throw new Error('Truncated block table');
-    blocks.push({
-      position: dv.getInt32(base, true),
-      size: dv.getInt32(base + 4, true),
-      name: decodeCString(u8, base + 8, 260),
-    });
+  if (input instanceof Uint8Array) {
+    let save;
+    try {
+      save = core.SaveGame.open(input, sch, { otherSchemaVersion: 'allow' });
+    } catch (e) {
+      throw new Error(`Not a valid CM 01/02 saved game (${e.message})`);
+    }
+    if (save.schemaMismatch) schemaWarning = `This saved game was written by a CM 01/02 Bosman Edition with schema version ${save.savedSchemaVersion}; CM Scout reads version ${sch.schema_version}. The records may have changed, so some values shown may be wrong.`;
+    for (const n of ['general.dat', 'nation.dat', 'club_comp.dat', 'club.dat', 'player.dat', 'staff.dat', 'contract.dat'])
+      if (!save.container.has(n)) throw new Error(`Block ${n} not found in saved game`);
+    src = save; kind = 'save'; gameDate = save.gameDate; compressed = save.container.compressed; version = save.container.version;
+    blocks = save.container.realParts().map((p) => ({ name: p.name, size: p.size }));
+    game = save.isBosman ? 'bosman' : 'original';
+  } else {
+    const files = new Map(Object.entries(input.files || {}).map(([k, v]) => [k.toLowerCase(), v]));
+    try {
+      src = new core.Database({ read: (n) => files.get(n.toLowerCase()) || null }, sch);
+    } catch (e) {
+      throw new Error(`Not a CM 01/02 database (${e.message})`);
+    }
+    const bad = src.check();
+    if (bad.length) throw new Error(`The database files do not agree with index.dat: ${bad[0].file ? bad[0].file + ': ' : ''}${bad[0].message}`);
+    kind = 'database';
+    // the game moves the dates of the data to the season at a new game (Bosman, and CM0102Patcher's start year): CM
+    // Scout shows them moved too, so a 2026/27 database shows real birth dates and the ages of that season
+    dataYear = input.dataYear || 2001;
+    shift = (input.seasonYear || dataYear) - dataYear;
+    gameDate = newGameDate(dataYear + shift);
   }
-  const find = (name) => {
-    const b = blocks.find((x) => x.name === name);
-    if (!b) throw new Error(`Block ${name} not found in saved game`);
-    return b;
-  };
 
-  // Bosman Edition (0.8.4 on) writes bosman_schema.dat: its schema_version (+8) changes only when the layout of the
-  // records changes. CM Scout reads the layout of version 1; with another version the values may be read wrong.
-  let schemaWarning = null;
-  const sb = blocks.find((x) => x.name === 'bosman_schema.dat');
-  if (sb && sb.size >= 12) {
-    const sv = new DataView(new BlockReader(u8, compressed, sb.position).read(12).buffer).getUint32(8, true);
-    if (sv !== SCHEMA_VERSION) schemaWarning = `This saved game was written by a CM 01/02 Bosman Edition with schema version ${sv}; CM Scout reads version ${SCHEMA_VERSION}. The records may have changed, so some values shown may be wrong.`;
-  }
-
-  // game date lives behind 3944 bytes of general.dat
-  const gen = find('general.dat');
-  const gr = new BlockReader(u8, compressed, gen.position);
-  gr.skip(3944);
-  const gd = gr.read(8);
-  const gdv = new DataView(gd.buffer);
-  const gameDate = { day: gdv.getUint16(0, true), year: gdv.getUint16(2, true), leap: gdv.getInt32(4, true) };
-
-  const readAll = async (blockName, rec, label, post) => {
+  // club and club_comp hold the national sides (nat_club.dat, nation_comp.dat) after the clubs: CM Scout lists clubs only
+  const readAll = async (tableName, rec, map, label, post, firstFileOnly = false) => {
     await step(label);
-    const b = find(blockName);
-    const size = SIZES[rec];
-    const count = Math.floor(b.size / size);
-    const rd = new BlockReader(u8, compressed, b.position);
-    const list = new Array(count);
-    const comp = COMPILED[rec];
+    const t = src.table(tableName);
+    const read = recordReader(t, rec, map);
+    const n = firstFileOnly ? t.parts[0].rows : t.length;
+    const list = new Array(n);
     let lastPct = -1;
-    for (let j = 0; j < count; j++) {
-      const raw = rd.read(size);
-      const r = readRecord(comp, raw, 0, size);
+    for (let j = 0; j < n; j++) {
+      const r = read(j);
       if (post) post(r, j);
       list[j] = r;
-      const pct = Math.round((j / Math.max(count - 1, 1)) * 100);
+      const pct = Math.round((j / Math.max(n - 1, 1)) * 100);
       if (pct !== lastPct) {
         lastPct = pct; progress(pct);
         if (yieldUI && pct % 10 === 0) await tick();
@@ -346,13 +379,13 @@ async function loadDatabase(u8, cb = {}) {
 
   const ref = (idx, list) => (idx >= 0 && idx < list.length ? list[idx] : null);
 
-  const nations = await readAll('nation.dat', 'nation', 'Loading Nations');
+  const nations = await readAll('nation', 'nation', NATION, 'Loading Nations');
   for (const n of nations) { n.Rival1 = ref(n.Rival1, nations); n.Rival2 = ref(n.Rival2, nations); n.Rival3 = ref(n.Rival3, nations); }
 
-  const divisions = await readAll('club_comp.dat', 'division', 'Loading Divisions');
+  const divisions = await readAll('club_comp', 'division', DIVISION, 'Loading Divisions', null, true);
   for (const d of divisions) d.Nation = ref(d.Nation, nations);
 
-  const clubs = await readAll('club.dat', 'club', 'Loading Clubs');
+  const clubs = await readAll('club', 'club', CLUB, 'Loading Clubs', null, true);
   for (const c of clubs) {
     c.Nation = ref(c.Nation, nations);
     c.Division = ref(c.Division, divisions);
@@ -361,16 +394,22 @@ async function loadDatabase(u8, cb = {}) {
   }
   for (const c of clubs) { c.Rival1 = ref(c.Rival1, clubs); c.Rival2 = ref(c.Rival2, clubs); c.Rival3 = ref(c.Rival3, clubs); }
 
-  const firstNames = await readAll('first_names.dat', 'name', 'Loading First Names');
-  const secondNames = await readAll('second_names.dat', 'name', 'Loading Second Names');
-  const commonNames = await readAll('common_names.dat', 'name', 'Loading Common Names');
+  const firstNames = await readAll('first_name', 'name', NAME, 'Loading First Names');
+  const secondNames = await readAll('second_name', 'name', NAME, 'Loading Second Names');
+  const commonNames = await readAll('common_name', 'name', NAME, 'Loading Common Names');
   for (const list of [firstNames, secondNames, commonNames]) for (const n of list) n.Nation = ref(n.Nation, nations);
 
-  const players = await readAll('player.dat', 'player', 'Loading Players', (p) => { p.scouted = false; });
-  for (const p of players) playerConvert(p);
-  const nonPlayers = await readAll('nonplayer.dat', 'nonplayer', 'Loading Non Players');
+  // in a save 18 ratings are relative bytes (s8); a database holds the 1-20 values themselves
+  const players = await readAll('player', 'player', PLAYER_MAP, 'Loading Players', (p) => { p.scouted = false; });
+  if (kind === 'save') for (const p of players) playerConvert(p);
+  const nonPlayers = await readAll('non_player', 'nonplayer', NONPLAYER, 'Loading Non Players');
 
-  const staff = await readAll('staff.dat', 'staff', 'Loading Staff', (s, j) => {
+  const moveDate = (d) => { if (d.year >= 1901) d.year += shift; };
+  const staff = await readAll('staff', 'staff', STAFF, 'Loading Staff', (s, j) => {
+    if (shift) {
+      for (const k of ['DateOfBirth', 'DateJoinedNation', 'DateExpiresNation', 'DateJoinedClub', 'DateExpiresClub']) moveDate(s[k]);
+      if (s.YearOfBirth >= 1901) s.YearOfBirth += shift;
+    }
     s.index = j;
     s.Contract = null;
     s.LoanContract = null;
@@ -393,35 +432,33 @@ async function loadDatabase(u8, cb = {}) {
     for (const k of STAFF_ARRAYS) c[k] = c[k].map((i) => ref(i, staff));
   }
 
-  // contracts: 2 ints, then `pre` records of 21 bytes, the count of real contracts may be overridden
+  // contracts (contract.dat of a save, read through its sections by the library); a database has none
   await step('Loading Contracts');
-  const cb2 = find('contract.dat');
-  const crd = new BlockReader(u8, compressed, cb2.position);
-  const hdr = new DataView(crd.read(8).buffer);
-  const preCount = hdr.getInt32(0, true);
-  let contractCount = hdr.getInt32(4, true);
-  let lastPre = null;
-  for (let j = 0; j < preCount; j++) lastPre = crd.read(21);
-  if (preCount > 0) contractCount = new DataView(lastPre.buffer, lastPre.byteOffset).getInt32(17, true);
-
   const contracts = [];
-  const ccomp = COMPILED.contract;
-  for (let j = 0; j < contractCount; j++) {
-    const c = readRecord(ccomp, crd.read(SIZES.contract), 0, SIZES.contract);
-    c.Club = ref(c.Club, clubs);
-    c.TransferArrangedFor = ref(c.TransferArrangedFor, clubs);
-    contracts.push(c);
-    const st = c.ID >= 0 && c.ID < staff.length ? staff[c.ID] : null;
-    if (st) {
-      if (st.Contract === null) st.Contract = c;
-      else if (st.Contract.Club === st.ClubJob) { st.LoanContract = st.Contract; st.Contract = c; }
-      else st.LoanContract = c;
+  if (kind === 'save') {
+    const ct = src.contracts();
+    const read = recordReader(ct, 'contract', CONTRACT);
+    for (let j = 0; j < ct.length; j++) {
+      const c = read(j);
+      c.Club = ref(c.Club, clubs);
+      c.TransferArrangedFor = ref(c.TransferArrangedFor, clubs);
+      contracts.push(c);
+      const st = c.ID >= 0 && c.ID < staff.length ? staff[c.ID] : null;
+      if (st) {
+        if (st.Contract === null) st.Contract = c;
+        else if (st.Contract.Club === st.ClubJob) { st.LoanContract = st.Contract; st.Contract = c; }
+        else st.LoanContract = c;
+      }
+      if (j % 2000 === 0) { progress(Math.round((j / Math.max(ct.length - 1, 1)) * 100)); if (yieldUI) await tick(); }
     }
-    if (j % 2000 === 0) { progress(Math.round((j / Math.max(contractCount - 1, 1)) * 100)); if (yieldUI) await tick(); }
   }
 
   progress(100);
-  return { compressed, version, schemaWarning, gameDate, blocks, nations, divisions, clubs, firstNames, secondNames, commonNames, players, nonPlayers, staff, contracts };
+  return { kind, game, dataYear, dateShift: shift, compressed, version, schemaWarning, gameDate, blocks, nations, divisions, clubs, firstNames, secondNames, commonNames, players, nonPlayers, staff, contracts };
 }
+const PLAYER_MAP = PLAYER_FIELDS;
 
-module.exports = { SCHEMA_VERSION, loadDatabase, BlockReader, SCHEMAS, COMPILED, SIZES, readRecord, playerConvert, ratingFromRaw, isScaled, decodeCString, encodeWindows1252 };
+module.exports = {
+  SCHEMA_VERSION, loadDatabase, SCHEMAS, COMPILED, SIZES, playerConvert, ratingFromRaw, isScaled, decodeCString, encodeWindows1252,
+  newGameDate, schema, core,
+};

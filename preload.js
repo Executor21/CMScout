@@ -6,6 +6,7 @@ contextBridge.exposeInMainWorld('api', {
   setSettings: (patch) => ipcRenderer.invoke('settings:set', patch),
   setState: (st) => ipcRenderer.invoke('state', st),
   openSave: (dir) => ipcRenderer.invoke('open-save', dir),
+  openDatabase: (dir) => ipcRenderer.invoke('open-database', dir),
   saveDialog: (opts) => ipcRenderer.invoke('save-dialog', opts),
   writeFile: (opts) => ipcRenderer.invoke('write-file', opts),
   chooseDir: (initial) => ipcRenderer.invoke('choose-dir', initial),

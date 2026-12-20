@@ -30,14 +30,12 @@ for (const compressed of [false, true]) {
   });
 }
 
-test('RLE decoder handles runs crossing record boundaries', async () => {
-  const { rle } = require('../src/core/../../test/synth');
-  const { BlockReader } = core;
+test('RLE (cm0102-core): runs crossing record boundaries decode back', async () => {
+  const { rle } = require('./synth');
+  const { rleDecode } = core.core;
   const raw = Buffer.concat([Buffer.alloc(300, 7), Buffer.from([1, 2, 3, 200, 200, 0, 0, 0])]);
-  const enc = rle(raw);
-  const rd = new BlockReader(toU8(enc), true, 0);
-  const out = Buffer.concat([rd.read(100), rd.read(150), rd.read(raw.length - 250)]);
-  assert.deepEqual(out, raw);
+  const out = rleDecode(toU8(rle(raw)), raw.length).data;
+  assert.deepEqual(Buffer.from(out), raw);
 });
 
 test('search filters', async () => {

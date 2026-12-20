@@ -92,11 +92,17 @@ function build({ compressed }) {
   add('common_names.dat', Buffer.concat(commonNames.map((r) => writeRecord('name', r))));
   add('player.dat', Buffer.concat(players.map((r) => writeRecord('player', r))));
   add('nonplayer.dat', Buffer.alloc(0));
+  // the national sides' parts, empty (a real save always has them)
+  add('nation_comp.dat', Buffer.alloc(0));
+  add('nat_club.dat', Buffer.alloc(0));
   add('staff.dat', Buffer.concat(staff.map((r) => writeRecord('staff', r))));
   const cHead = Buffer.alloc(8); cHead.writeInt32LE(0, 0); cHead.writeInt32LE(contracts.length, 4);
-  add('contract.dat', Buffer.concat([cHead, ...contracts.map((r) => writeRecord('contract', r))]));
+  // then the sections after the contracts, empty: decision dates (u32 count), current decision (u32), offers and held
+  // offers (u16 counts)
+  add('contract.dat', Buffer.concat([cHead, ...contracts.map((r) => writeRecord('contract', r)), Buffer.alloc(12)]));
 
-  const hdr = Buffer.alloc(12 + blocks.length * SIZES.block);
+  // the game's header: 12 bytes and room for 1000 part entries (268,012 bytes), as every real save has
+  const hdr = Buffer.alloc(12 + 1000 * SIZES.block);
   hdr.writeInt32LE(compressed ? 4 : 3, 0); hdr.writeInt32LE(blocks.length, 8);
   let pos = hdr.length;
   const payloads = [];

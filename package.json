@@ -1,7 +1,7 @@
 {
   "name": "cm-scout",
   "productName": "CM Scout",
-  "version": "4.0.6",
+  "version": "4.1.0",
   "description": "CM Scout - scouting tool for Championship Manager 01/02 saved games (inspired by CM Scout 2.00 by Michael Nygreen and CM Agent 1.0 by Aidan Chan)",
   "main": "main.js",
   "author": "Executor21",
@@ -9,33 +9,43 @@
   "scripts": {
     "bundle": "esbuild src/core/index.js --bundle --format=iife --global-name=CM --outfile=src/renderer/core.bundle.js",
     "start": "npm run bundle && electron .",
-    "test": "node --test test/core.test.js test/rolerating.test.js test/attributes.test.js",
-    "dist": "npm run bundle && electron-builder --win portable nsis",
-    "dist:dir": "npm run bundle && electron-builder --win dir"
+    "test": "node --test test/core.test.js test/rolerating.test.js test/attributes.test.js test/database.test.js",
+    "dist": "npm run bundle && electron-builder --win portable --x64",
+    "dist:dir": "npm run bundle && electron-builder --win dir",
+    "dist32": "npm run bundle && electron-builder --win portable --ia32"
   },
   "devDependencies": {
     "electron": "^33.2.1",
     "electron-builder": "^25.1.8",
-    "esbuild": "^0.24.0"
+    "esbuild": "^0.24.0",
+    "resedit": "^2.0.3"
   },
   "build": {
     "appId": "net.cmscout.electron",
     "productName": "CM Scout",
-    "directories": { "output": "dist" },
+    "directories": {
+      "output": "dist"
+    },
     "files": [
       "main.js",
+      "dbfolder.js",
       "preload.js",
       "package.json",
       "build/icon.png",
       "src/core/**/*",
+      "lib/**/*",
       "src/renderer/**/*"
     ],
     "win": {
-      "target": ["portable", "nsis"],
+      "target": [
+        "portable"
+      ],
       "icon": "build/icon.ico",
       "signAndEditExecutable": false
     },
-    "portable": { "artifactName": "CMScout-${version}-portable.exe" },
-    "nsis": { "oneClick": false, "allowToChangeInstallationDirectory": true, "artifactName": "CMScout-${version}-setup.exe" }
+    "portable": {
+      "artifactName": "CMScout-${version}-${arch}-portable.exe"
+    },
+    "afterPack": "scripts/afterPack.js"
   }
 }

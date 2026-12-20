@@ -704,7 +704,7 @@
 
   function showAbout() {
     openDialog('About CM Scout', el('div', { style: 'width:420px;line-height:1.55' },
-      el('b', { text: 'CM Scout \u2014 Version 4.0.6' }), el('br'),
+      el('b', { text: 'CM Scout \u2014 Version 4.1.0' }), el('br'),
       'A modern scouting and save game tool for Championship Manager 01/02.', el('br'),
       '\u00a9 2026 Executor21', el('br'), el('br'),
       'Credits: Inspired by the original CM Scout 2.0 by Michael Nygreen and by CM Agent 1.0 by Aidan Chan.'), [{ label: 'OK', def: true, value: 'ok' }]);
@@ -719,7 +719,29 @@
     await loadBytes(r.name, new Uint8Array(r.data.buffer || r.data, r.data.byteOffset || 0, r.data.byteLength));
   }
 
-  async function loadBytes(name, bytes) {
+  // A database folder: ages are those of a new game; its profile says which game can play it
+  async function openDatabase() {
+    const r = await api.openDatabase(state.settings.dbDir || state.settings.gameDir);
+    if (!r) return;
+    if (r.error) { alertBox(`Could not open the database: ${r.error}`, 'error'); return; }
+    state.settings = await api.setSettings({ dbDir: r.dir });
+    const files = {};
+    for (const [k, v] of Object.entries(r.files)) files[k] = new Uint8Array(v.buffer || v, v.byteOffset || 0, v.byteLength);
+    const p = r.profile;
+    const ok = await loadBytes(p.known && p.known.name !== r.name ? `${r.name} (${p.known.name})` : r.name, { files, dataYear: p.dataYear, seasonYear: p.season.year }, p);
+    if (!ok) return;
+    const label = { ok: 'can play it', warn: 'can play it, with notes', no: 'cannot play it as it is' };
+    const lines = [`Database ${p.season.text}${p.known ? ' \u2014 Bosman Edition knows it as \u201c' + p.known.name + '\u201d' : ''}.`,
+      `Dates and ages are those of a new game in ${p.season.text}` + (p.season.year !== p.dataYear ? ` (the data holds the dates of ${p.dataYear}; the game moves them by ${p.season.year - p.dataYear} years, and so does CM Scout).` : '.') + ' A database has no contracts, and its ratings are the values the database holds (1-20; 0 = left to the game).', ''];
+    for (const g of ['original', 'bosman']) {
+      const v = p.games[g];
+      lines.push(`${g === 'original' ? 'Championship Manager 01/02' : 'CM 01/02 Bosman Edition'}: ${label[v.status]}.`);
+      for (const n of v.notes) if (n.level !== 'ok') lines.push(`  \u2022 ${n.text}`);
+    }
+    alertBox(lines.join('\n'), p.games.original.status === 'no' && p.games.bosman.status === 'no' ? 'warning' : 'info');
+  }
+
+  async function loadBytes(name, bytes, dbProfile) {
     activateTab('main');
     state.db = null; state.rows = []; setRows([]); refreshShortlist(); updateMenuState();
     setStatus({ left: 'Clearing List', mid: '', right: '' });
@@ -729,17 +751,19 @@
       const db = await loadDatabase(bytes, { onStatus: (t) => setStatus({ left: t }), onProgress: setProgress });
       state.db = db;
       refreshShortlist();
-      state.gameName = name.replace(/\.[^.]*$/, '');
+      state.gameName = dbProfile ? name : name.replace(/\.[^.]*$/, '');
       searchForm = null;
       showGauge(false);
-      setStatus({ left: state.gameName, mid: '', right: cm.cmDateToString(db.gameDate) });
+      setStatus({ left: state.gameName, mid: '', right: dbProfile ? `DB ${dbProfile.season.text}` : cm.cmDateToString(db.gameDate) });
       updateMenuState();
       if (db.schemaWarning) alertBox(db.schemaWarning, 'warning');
+      return true;
     } catch (e) {
       console.error(e);
       showGauge(false);
       setStatus({ left: '', mid: '', right: '' });
       alertBox('An error occurred while trying to open the file!\n' + e.message, 'error');
+      return false;
     }
   }
 
@@ -753,6 +777,7 @@
     const cols = state.cols.map((c) => ({ id: c.id, caption: C.defs[c.id][0] }));
     const get = (id, s) => C.getText(id, s, gd);
     let res;
+    if (ext === '.pls' && state.db.kind === 'database') { alertBox('A .pls scout list is for a saved game: the game finds its players by their place in the save. With a database open, save the list as .csv or .txt.', 'warning'); return; }
     if (ext === '.pls') {
       res = await api.writeFile({ file, data: pls.writeList(state.rows, { interested: !!state.settings.interested, fixForCm0102: true }) });
     } else if (ext === '.csv') res = await api.writeFile({ file, data: encodeWindows1252(writers.writeCsv(state.rows, cols, get)) });
@@ -763,13 +788,13 @@
   }
 
   // ------------------------------------------------------------------ boot
-  window.__cmTest = { loadBytes, runPlayerSearch, showPlayerSearch, showPlayer, state, showPreferences, showRoleSettings, addToShortlist, removeFromShortlist, showShortlist, closeShortlist, activateTab };
+  window.__cmTest = { loadBytes, openDatabase, runPlayerSearch, showPlayerSearch, showPlayer, state, showPreferences, showRoleSettings, addToShortlist, removeFromShortlist, showShortlist, closeShortlist, activateTab };
   $('tbOpen').addEventListener('click', openSave);
   $('tbSave').addEventListener('click', saveList);
   $('tbPSearch').addEventListener('click', showPlayerSearch);
   $('tbTSearch').addEventListener('click', showTeamSearch);
   $('tbShort').addEventListener('click', showShortlist);
-  api.onMenu((a) => ({ open: openSave, save: saveList, preferences: showPreferences, roleSettings: showRoleSettings, playerSearch: showPlayerSearch, teamSearch: showTeamSearch, shortlist: showShortlist, about: showAbout }[a] || (() => {}))());
+  api.onMenu((a) => ({ open: openSave, openDatabase, save: saveList, preferences: showPreferences, roleSettings: showRoleSettings, playerSearch: showPlayerSearch, teamSearch: showTeamSearch, shortlist: showShortlist, about: showAbout }[a] || (() => {}))());
 
   (async () => {
     state.settings = await api.getSettings();

@@ -2,6 +2,7 @@
 const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
+const { readDatabaseFolder } = require('./dbfolder');
 
 let win = null;
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
@@ -18,7 +19,8 @@ const send = (action) => { if (win && !win.isDestroyed()) win.webContents.send('
 function buildMenu() {
   const template = [
     { label: '&File', submenu: [
-      { id: 'open', label: '&Open...', accelerator: 'CmdOrCtrl+O', click: () => send('open') },
+      { id: 'open', label: '&Open Saved Game...', accelerator: 'CmdOrCtrl+O', click: () => send('open') },
+      { id: 'opendb', label: 'Open &Database Folder...', accelerator: 'CmdOrCtrl+D', click: () => send('openDatabase') },
       { id: 'save', label: '&Save...', accelerator: 'CmdOrCtrl+S', enabled: false, click: () => send('save') },
       { type: 'separator' },
       { label: 'E&xit', click: () => app.quit() },
@@ -86,6 +88,17 @@ ipcMain.handle('open-save', async (_e, initialDir) => {
   } catch (e) {
     return { error: e.message, path: file };
   }
+});
+
+// A database: the .dat files of a folder (Data, or a folder of Bosman's Databases) and its profile (cm0102-core):
+// its name, the season and the year its dates are for (ages as at a new game), and which game can play it.
+ipcMain.handle('open-database', async (_e, initialDir) => {
+  const r = await dialog.showOpenDialog(win, {
+    title: 'Open a Database Folder (the folder with index.dat)', defaultPath: initialDir || undefined, properties: ['openDirectory'],
+  });
+  if (r.canceled || !r.filePaths.length) return null;
+  const dir = r.filePaths[0];
+  return readDatabaseFolder(dir);
 });
 
 ipcMain.handle('save-dialog', async (_e, { dir, name }) => {
