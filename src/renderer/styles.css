@@ -150,3 +150,4 @@ body.colDragging, body.colDragging * { cursor:grabbing !important; }
 .dlgMsg.warning .dlgIcon { background:#e0a000; }
 .dlgMsg.error .dlgIcon { background:#c9353f; }
 .dlgMsg .dlgText { white-space:pre-wrap; line-height:1.45; padding-top:4px; user-select:text; }
+.im .pk { grid-template-columns: minmax(0,1fr) 66px; }

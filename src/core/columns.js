@@ -4,7 +4,11 @@ const baseDefs = require('./columnDefs');
 const RR = require('./roleRating');
 /** Extra column(s) added after the original 76: Best Role Rating (sort tag 4 = role rating, descending) */
 const BEST_ROLE = baseDefs.length;
-const defs = [...baseDefs, ['Best Role Rating', 4, 125]];
+const IM = require('./inmatch');
+/** 4.2: one column per attribute that has an in-match value of its own (sort tag 5 = in-match value, descending) */
+const IM_BASE = baseDefs.length + 1;
+const defs = [...baseDefs, ['Best Role Rating', 4, 125], ...IM.FIELDS.map((f) => [`In-match ${IM.LABELS[f]}`, 5, 120])];
+const IM_FIELD = (col) => (col >= IM_BASE && col < IM_BASE + IM.FIELDS.length ? IM.FIELDS[col - IM_BASE] : null);
 const F = require('./cmfunctions');
 const S = require('./scout');
 
@@ -47,7 +51,14 @@ function nameText(s) {
   return `${s.SecondName ? s.SecondName.Name : ''}, ${s.FirstName ? s.FirstName.Name : ''}`;
 }
 
+/** In-match value of column col for staff s (null: not known, a database holds no stored bytes) */
+function inMatch(col, s, gameDate) {
+  const f = IM_FIELD(col);
+  return f && s.Player ? IM.value(s.Player, f, F.cmAge(gameDate, s.DateOfBirth)) : null;
+}
+
 function getText(col, s, gameDate) {
+  if (col >= IM_BASE) return IM.fmt(inMatch(col, s, gameDate));
   switch (col) {
     case 11: return s.ClubJob ? s.ClubJob.ShortName : '';
     case 12: return String(s.ClubJob ? s.ClubJob.Reputation : 0);
@@ -87,12 +98,13 @@ function compare(col, a, b, gameDate) {
     }
     case 3: { const x = S.scoutRatingDbl(a), y = S.scoutRatingDbl(b); return x === y ? 0 : x > y ? -1 : 1; }
     case 4: { const x = RR.bestValue(a), y = RR.bestValue(b); return x === y ? 0 : x > y ? -1 : 1; }
+    case 5: { const x = inMatch(col, a, gameDate) ?? -1, y = inMatch(col, b, gameDate) ?? -1; return x === y ? 0 : x > y ? -1 : 1; }
     default: return 0;
   }
 }
 
 module.exports = {
-  defs, getInt, getText, compare, nameText,
+  defs, getInt, getText, compare, nameText, inMatch, IM_BASE,
   NAME, NATION, CLUB, POSITION, ABILITY, POT_ABILITY, AGE, VALUE, SCOUT, DOB, BEST_ROLE,
   INITIAL_COLUMNS, DEFAULT_COLUMNS,
 };

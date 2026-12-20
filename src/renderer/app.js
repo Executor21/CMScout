@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-  const { loadDatabase, columns: C, search: S, cm, scout, roles, pls, writers, encodeWindows1252 } = window.CM;
+  const { loadDatabase, inmatch: IM, columns: C, search: S, cm, scout, roles, pls, writers, encodeWindows1252 } = window.CM;
   const api = window.api;
   const ROW_H = 18;
 
@@ -125,6 +125,7 @@
       case 2: { const d = col === 14 ? (s.ClubJob ? s.DateExpiresClub : { day: 0, year: 0 }) : s.DateOfBirth; return d.year * 400 + d.day; }
       case 3: return -scout.scoutRatingDbl(s);
       case 4: return -roles.bestValue(s);
+      case 5: { const v = C.inMatch(col, s, gd); return v === null ? 1 : -v; }
       default: return 0;
     }
   }
@@ -394,17 +395,46 @@
 
   function showTeamSearch() {
     if (!state.db) return;
-    const clubs = state.db.clubs.map((c, i) => ({ c, i })).sort((a, b) => a.c.ShortName.localeCompare(b.c.ShortName));
-    const sel = el('select', { size: 12, style: 'width:100%;min-width:260px' }, clubs.map(({ c, i }) => el('option', { value: i, text: c.ShortName })));
-    openDialog('Team Search', el('div', {}, el('div', { class: 'frow' }, 'Club:'), sel), [
+    const db = state.db;
+    const teams = [
+      ...db.clubs.map((c, i) => ({ c, national: false, i })),
+      ...db.nationalTeams.map((c, i) => ({ c, national: true, i })),
+    ];
+    const kind = el('select', { style: 'width:100%' }, el('option', { value: 'club', text: 'Clubs' }), el('option', { value: 'nat', text: 'National teams' }));
+    const sel = el('select', { size: 12, style: 'width:100%;min-width:260px' });
+    const eligible = el('input', { type: 'checkbox' });
+    eligible.checked = db.kind === 'database';
+    const eligibleRow = el('label', { class: 'frow' }, eligible, ' All players eligible by nationality (not only the called-up squad)');
+    const fill = () => {
+      const nat = kind.value === 'nat';
+      const list = teams.filter((t) => t.national === nat).sort((a, b) => a.c.ShortName.localeCompare(b.c.ShortName));
+      sel.textContent = '';
+      for (const t of list) sel.append(el('option', { value: t.i, text: t.c.ShortName }));
+      eligibleRow.style.display = nat ? '' : 'none';
+    };
+    kind.addEventListener('change', fill); fill();
+    openDialog('Team Search', el('div', {}, el('div', { class: 'frow' }, 'Team:'), kind, sel, eligibleRow), [
       { label: 'OK', def: true, value: 'ok', onClick: () => (sel.value === '' ? false : undefined) },
       { label: 'Cancel', value: 'cancel' },
-    ], { width: 340, onClose: (rv) => {
+    ], { width: 360, onClose: (rv) => {
       if (rv !== 'ok' || sel.value === '') return;
-      const club = state.db.clubs[Number(sel.value)];
       activateTab('main');
-      setStatus({ mid: `${club.ShortName}, Reputation: ${club.Reputation}` });
-      setRows(club.Squad.filter((s) => s));
+      if (kind.value === 'club') {
+        const club = db.clubs[Number(sel.value)];
+        setStatus({ mid: `${club.ShortName}, Reputation: ${club.Reputation}` });
+        setRows(club.Squad.filter((s) => s));
+        return;
+      }
+      const team = db.nationalTeams[Number(sel.value)];
+      let rows = team.Staff.filter((s) => s.Player);
+      if (eligible.checked) {
+        const gd = db.gameDate;
+        rows = db.staff.filter((s) => s.Player && (s.Nation === team.Nation || s.SecondNation === team.Nation) && (team.kind === 'Senior' || cm.cmAge(gd, s.DateOfBirth) <= 21));
+      }
+      const m = team.Manager;
+      const mgr = m ? `, Manager: ${C.nameText(m)}` : '';
+      setStatus({ mid: `${team.ShortName}, Reputation: ${team.Reputation}${mgr}` });
+      setRows(rows);
     } });
   }
 
@@ -674,7 +704,19 @@
         el('div', { class: 'pk gap' }), el('div', { class: 'pk' }, el('b', { class: 'ul', text: 'Best Role Rating:' })),
         el('div', { class: 'pk best' }, el('span', { text: rc.best < 0 ? '-' : roles.ROLES[rc.best][1] }), el('span', { class: 'pv', text: rc.best < 0 ? '' : roles.fmt(rc.bestValue) }))));
 
-    const panes = [['Profile', profile], ['Hidden', hidden], ['Report', report], ['Contract', info(crow)], ['Transfer', info(trow)]];
+    // ---- In-Match: what the match engine works from (see core/inmatch.js); only a saved game holds the stored bytes
+    const age = cm.cmAge(gd, st.DateOfBirth);
+    const imRows = IM.FIELDS.map((f) => {
+      const v = IM.value(p, f, age);
+      return el('div', { class: 'pk' }, el('span', { text: IM.LABELS[f] + ':' }), el('span', { class: 'pv', text: `${p[f]}  \u2192  ${IM.fmt(v)}` }));
+    });
+    const half = Math.ceil(imRows.length / 3);
+    const inmatch = el('div', { class: 'im' },
+      el('div', { class: 'pcols' }, [0, 1, 2].map((i) => el('div', { class: 'pcol' }, imRows.slice(i * half, (i + 1) * half)))),
+      el('div', { class: 'pk', style: 'margin-top:8px;opacity:.75' }, el('span', { text: state.db.kind === 'save'
+        ? 'Shown value \u2192 value the match engine uses (model of agevak\u2019s TrueCMScout).'
+        : 'A database holds only the shown values, so the in-match values need a saved game.' })));
+    const panes = [['Profile', profile], ['Hidden', hidden], ['Report', report], ['In-Match', inmatch], ['Contract', info(crow)], ['Transfer', info(trow)]];
     const tabs = el('div', { class: 'ptabs' }); const host = el('div', { class: 'pbody' });
     panes.forEach(([t, content], i) => {
       const tab = el('div', { class: 'ptab' + (i === 0 ? ' active' : '') }, t);

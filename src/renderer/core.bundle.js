@@ -4945,6 +4945,7 @@ var CM = (() => {
       }
       function playerConvert(p) {
         const ctx = { currentAbility: p.CurrentAbility, goalkeeper: p.Goalkeeper };
+        p.raw = Int8Array.from(RELATIVE, (k) => (p[k] > 127 ? p[k] - 256 : p[k]) | 0);
         for (const k of RELATIVE) {
           if (p[k] === void 0) continue;
           p[k] = core.playerRating(schema(), PLAYER_FIELDS[k], p[k] > 127 ? p[k] - 256 : p[k], ctx);
@@ -5261,15 +5262,17 @@ var CM = (() => {
           shift = (input.seasonYear || dataYear) - dataYear;
           gameDate = newGameDate(dataYear + shift);
         }
-        const readAll = async (tableName, rec, map, label, post, firstFileOnly = false) => {
+        const readAll = async (tableName, rec, map, label, post, part = "all") => {
           await step(label);
           const t = src.table(tableName);
           const read = recordReader(t, rec, map);
-          const n = firstFileOnly ? t.parts[0].rows : t.length;
+          const from = part === "rest" ? t.parts[0].rows : 0;
+          const to = part === "first" ? t.parts[0].rows : t.length;
+          const n = to - from;
           const list = new Array(n);
           let lastPct = -1;
           for (let j = 0; j < n; j++) {
-            const r = read(j);
+            const r = read(from + j);
             if (post) post(r, j);
             list[j] = r;
             const pct = Math.round(j / Math.max(n - 1, 1) * 100);
@@ -5288,9 +5291,20 @@ var CM = (() => {
           n.Rival2 = ref(n.Rival2, nations);
           n.Rival3 = ref(n.Rival3, nations);
         }
-        const divisions = await readAll("club_comp", "division", DIVISION, "Loading Divisions", null, true);
+        const divisions = await readAll("club_comp", "division", DIVISION, "Loading Divisions", null, "first");
         for (const d of divisions) d.Nation = ref(d.Nation, nations);
-        const clubs = await readAll("club", "club", CLUB, "Loading Clubs", null, true);
+        const clubs = await readAll("club", "club", CLUB, "Loading Clubs", null, "first");
+        const nationalTeams = await readAll("club", "club", CLUB, "Loading National Teams", null, "rest");
+        nationalTeams.forEach((t, j) => {
+          t.index = j;
+          t.kind = j < nations.length ? "Senior" : "U21";
+          t.Nation = ref(t.Nation, nations);
+          if (t.kind === "U21") {
+            t.Name += " U21";
+            t.ShortName += " U21";
+          }
+          t.Staff = [];
+        });
         for (const c of clubs) {
           c.Nation = ref(c.Nation, nations);
           c.Division = ref(c.Division, divisions);
@@ -5329,14 +5343,17 @@ var CM = (() => {
           s.CommonName = ref(s.CommonName, commonNames);
           s.Nation = ref(s.Nation, nations);
           s.SecondNation = ref(s.SecondNation, nations);
-          s.NationalJob = ref(s.NationalJob, nations);
+          const nt = s.NationalJob >= clubs.length ? ref(s.NationalJob - clubs.length, nationalTeams) : null;
+          s.NationalTeam = nt;
+          s.NationalJob = nt ? nt.Nation : null;
+          if (nt) nt.Staff.push(s);
           s.ClubJob = ref(s.ClubJob, clubs);
           s.Player = ref(s.Player, players);
           s.NonPlayer = ref(s.NonPlayer, nonPlayers);
         }
         const STAFF_REFS = ["FavStaff1", "FavStaff2", "FavStaff3", "DisStaff1", "DisStaff2", "DisStaff3", "Chairman", "Manager", "AssistantManager"];
         const STAFF_ARRAYS = ["Directors", "Squad", "Coaches", "Scouts", "Physios", "TeamSelected"];
-        for (const c of clubs) {
+        for (const c of [...clubs, ...nationalTeams]) {
           for (const k of STAFF_REFS) c[k] = ref(c[k], staff);
           for (const k of STAFF_ARRAYS) c[k] = c[k].map((i) => ref(i, staff));
         }
@@ -5365,7 +5382,7 @@ var CM = (() => {
           }
         }
         progress(100);
-        return { kind, game, dataYear, dateShift: shift, compressed, version, schemaWarning, gameDate, blocks, nations, divisions, clubs, firstNames, secondNames, commonNames, players, nonPlayers, staff, contracts };
+        return { kind, game, dataYear, dateShift: shift, compressed, version, schemaWarning, gameDate, blocks, nations, divisions, clubs, nationalTeams, firstNames, secondNames, commonNames, players, nonPlayers, staff, contracts };
       }
       var PLAYER_MAP = PLAYER_FIELDS;
       module.exports = {
@@ -5381,7 +5398,8 @@ var CM = (() => {
         encodeWindows1252,
         newGameDate,
         schema,
-        core
+        core,
+        RELATIVE
       };
     }
   });
@@ -7366,6 +7384,146 @@ var CM = (() => {
     }
   });
 
+  // src/core/inmatch.js
+  var require_inmatch = __commonJS({
+    "src/core/inmatch.js"(exports, module) {
+      "use strict";
+      var { RELATIVE } = require_format();
+      var bonus = (on, v, threshold, power) => on && v > threshold ? threshold + Math.pow(v - threshold, power) : v;
+      var DEPENDENT = [
+        "Anticipation",
+        "Crossing",
+        "Decisions",
+        "Dribbling",
+        "Finishing",
+        "Handling",
+        "Heading",
+        "LongShots",
+        "Marking",
+        "Movement",
+        "OneOnOnes",
+        "Passing",
+        "Penalties",
+        "Positioning",
+        "Reflexes",
+        "Tackling",
+        "ThrowIns",
+        "Vision"
+      ];
+      var LABELS = {
+        Acceleration: "Acceleration",
+        Aggression: "Aggression",
+        Agility: "Agility",
+        Anticipation: "Anticipation",
+        Balance: "Balance",
+        Bravery: "Bravery",
+        Corners: "Corners",
+        Crossing: "Crossing",
+        Decisions: "Decisions",
+        Dribbling: "Dribbling",
+        Finishing: "Finishing",
+        FreeKicks: "Set Pieces",
+        Handling: "Handling",
+        Heading: "Heading",
+        LongShots: "Long Shots",
+        Marking: "Marking",
+        Movement: "Off The Ball",
+        OneOnOnes: "One On Ones",
+        PlayerPace: "Pace",
+        Passing: "Passing",
+        Penalties: "Penalties",
+        Positioning: "Positioning",
+        Reflexes: "Reflexes",
+        Stamina: "Stamina",
+        Strength: "Strength",
+        Tackling: "Tackling",
+        ThrowIns: "Throw Ins",
+        Vision: "Creativity"
+      };
+      function dependent(f, raw, ca, ctx = {}) {
+        const a = Math.trunc(ca / 2) + 80;
+        const hi = a > 150;
+        let r = raw;
+        if (f === "Movement") {
+          if (ctx.age > 36) r = raw * 0.75;
+          else if (ctx.defensiveMidfielder === 20) r = raw * 0.85;
+        } else if (f === "Vision" && raw > 10) {
+          if (ca < 80) r = 10 + (raw - 10) * 0.75;
+          else if (ca < 125) r = 10 + (raw - 10) * 0.85;
+        }
+        let v = (2 * r + a) * 0.1;
+        switch (f) {
+          case "Anticipation":
+            v = Math.max(0, v + 0.23) / 2 + 5;
+            break;
+          case "Crossing":
+          case "Finishing":
+            v = bonus(hi, v, 16, 1.25);
+            break;
+          case "Heading":
+            v = bonus(hi, v, 18, 1.2);
+            break;
+          case "Marking":
+          case "Positioning":
+            v = bonus(hi, v, 16, 1.2);
+            break;
+          case "Movement":
+            v = (v + 0.13) * 0.65 + 7;
+            break;
+          case "Passing":
+            v = bonus(hi, v, 18, 1.25);
+            break;
+          case "Vision":
+            v = bonus(hi, v, 17, 1.2);
+            break;
+          default:
+            break;
+        }
+        return Math.max(0, v);
+      }
+      function independent(f, shown) {
+        let v = shown;
+        switch (f) {
+          case "Acceleration":
+          case "PlayerPace":
+            v = bonus(true, shown * 2 / 3 + 0.2, 12, 1.25);
+            break;
+          case "Agility":
+          case "Balance":
+          case "Bravery":
+          case "Corners":
+          case "Strength":
+            v = shown * 0.5 + 0.2;
+            break;
+          case "Aggression":
+            v = shown * 0.5;
+            break;
+          case "FreeKicks":
+            v = shown * 0.57 + 0.2;
+            break;
+          case "Stamina":
+            v = shown * 0.65 + 7.25;
+            break;
+          default:
+            break;
+        }
+        return Math.max(0, v);
+      }
+      var FIELDS = Object.keys(LABELS);
+      var isDependent = new Set(DEPENDENT);
+      function value(p, f, age) {
+        if (isDependent.has(f)) {
+          if (!p.raw) return null;
+          const i = RELATIVE.indexOf(f);
+          return dependent(f, p.raw[i], p.CurrentAbility, { age, defensiveMidfielder: p.DefensiveMidfielder });
+        }
+        return independent(f, p[f]);
+      }
+      var fmt = (v) => v === null || v === void 0 ? "-" : v.toFixed(1);
+      module.exports = { FIELDS, LABELS, DEPENDENT, dependent, independent, value, fmt };
+    }
+  });
+
   // src/core/columnDefs.js
   var require_columnDefs = __commonJS({
     "src/core/columnDefs.js"(exports, module) {
@@ -7381,7 +7539,10 @@ var CM = (() => {
       var baseDefs = require_columnDefs();
       var RR = require_roleRating();
       var BEST_ROLE = baseDefs.length;
-      var defs = [...baseDefs, ["Best Role Rating", 4, 125]];
+      var IM = require_inmatch();
+      var IM_BASE = baseDefs.length + 1;
+      var defs = [...baseDefs, ["Best Role Rating", 4, 125], ...IM.FIELDS.map((f) => [`In-match ${IM.LABELS[f]}`, 5, 120])];
+      var IM_FIELD = (col) => col >= IM_BASE && col < IM_BASE + IM.FIELDS.length ? IM.FIELDS[col - IM_BASE] : null;
       var F = require_cmfunctions();
       var S = require_scout();
       var NAME = 41;
@@ -7472,7 +7633,12 @@ var CM = (() => {
         if (s.CommonName && s.CommonName.Name !== "") return s.CommonName.Name;
         return `${s.SecondName ? s.SecondName.Name : ""}, ${s.FirstName ? s.FirstName.Name : ""}`;
       }
+      function inMatch(col, s, gameDate) {
+        const f = IM_FIELD(col);
+        return f && s.Player ? IM.value(s.Player, f, F.cmAge(gameDate, s.DateOfBirth)) : null;
+      }
       function getText(col, s, gameDate) {
+        if (col >= IM_BASE) return IM.fmt(inMatch(col, s, gameDate));
         switch (col) {
           case 11:
             return s.ClubJob ? s.ClubJob.ShortName : "";
@@ -7534,6 +7700,10 @@ var CM = (() => {
             const x = RR.bestValue(a), y = RR.bestValue(b);
             return x === y ? 0 : x > y ? -1 : 1;
           }
+          case 5: {
+            const x = inMatch(col, a, gameDate) ?? -1, y = inMatch(col, b, gameDate) ?? -1;
+            return x === y ? 0 : x > y ? -1 : 1;
+          }
           default:
             return 0;
         }
@@ -7544,6 +7714,8 @@ var CM = (() => {
         getText,
         compare,
         nameText,
+        inMatch,
+        IM_BASE,
         NAME,
         NATION,
         CLUB,
@@ -7978,6 +8150,7 @@ var CM = (() => {
         cm: require_cmfunctions(),
         scout: require_scout(),
         roles: require_roleRating(),
+        inmatch: require_inmatch(),
         columns: require_columns(),
         search: require_search(),
         pls: require_pls(),

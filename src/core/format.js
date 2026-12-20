@@ -181,6 +181,8 @@ function isScaled(k, goalkeeper) { return core.isScaled(schema(), PLAYER_FIELDS[
 /** Turns the relative bytes of a player record (as the save holds them) into the 1-20 ratings the game shows */
 function playerConvert(p) {
   const ctx = { currentAbility: p.CurrentAbility, goalkeeper: p.Goalkeeper };
+  // the relative bytes are what the match engine works from (see inmatch.js): keep them next to the shown ratings
+  p.raw = Int8Array.from(RELATIVE, (k) => (p[k] > 127 ? p[k] - 256 : p[k]) | 0);
   for (const k of RELATIVE) {
     if (p[k] === undefined) continue;
     p[k] = core.playerRating(schema(), PLAYER_FIELDS[k], p[k] > 127 ? p[k] - 256 : p[k], ctx);
@@ -357,15 +359,18 @@ async function loadDatabase(input, cb = {}) {
   }
 
   // club and club_comp hold the national sides (nat_club.dat, nation_comp.dat) after the clubs: CM Scout lists clubs only
-  const readAll = async (tableName, rec, map, label, post, firstFileOnly = false) => {
+  // part: 'all' (default), 'first' (the first file: clubs, divisions) or 'rest' (the files after it: the national sides)
+  const readAll = async (tableName, rec, map, label, post, part = 'all') => {
     await step(label);
     const t = src.table(tableName);
     const read = recordReader(t, rec, map);
-    const n = firstFileOnly ? t.parts[0].rows : t.length;
+    const from = part === 'rest' ? t.parts[0].rows : 0;
+    const to = part === 'first' ? t.parts[0].rows : t.length;
+    const n = to - from;
     const list = new Array(n);
     let lastPct = -1;
     for (let j = 0; j < n; j++) {
-      const r = read(j);
+      const r = read(from + j);
       if (post) post(r, j);
       list[j] = r;
       const pct = Math.round((j / Math.max(n - 1, 1)) * 100);
@@ -382,10 +387,19 @@ async function loadDatabase(input, cb = {}) {
   const nations = await readAll('nation', 'nation', NATION, 'Loading Nations');
   for (const n of nations) { n.Rival1 = ref(n.Rival1, nations); n.Rival2 = ref(n.Rival2, nations); n.Rival3 = ref(n.Rival3, nations); }
 
-  const divisions = await readAll('club_comp', 'division', DIVISION, 'Loading Divisions', null, true);
+  const divisions = await readAll('club_comp', 'division', DIVISION, 'Loading Divisions', null, 'first');
   for (const d of divisions) d.Nation = ref(d.Nation, nations);
 
-  const clubs = await readAll('club', 'club', CLUB, 'Loading Clubs', null, true);
+  const clubs = await readAll('club', 'club', CLUB, 'Loading Clubs', null, 'first');
+  // the national sides: the rows after the clubs (nat_club.dat of a database), the senior side of every nation and then
+  // its Under 21 side (the same order of nations); staff.national_club indexes the club table, so they start at clubs.length
+  const nationalTeams = await readAll('club', 'club', CLUB, 'Loading National Teams', null, 'rest');
+  nationalTeams.forEach((t, j) => {
+    t.index = j; t.kind = j < nations.length ? 'Senior' : 'U21';
+    t.Nation = ref(t.Nation, nations);
+    if (t.kind === 'U21') { t.Name += ' U21'; t.ShortName += ' U21'; }
+    t.Staff = [];
+  });
   for (const c of clubs) {
     c.Nation = ref(c.Nation, nations);
     c.Division = ref(c.Division, divisions);
@@ -420,14 +434,18 @@ async function loadDatabase(input, cb = {}) {
     s.CommonName = ref(s.CommonName, commonNames);
     s.Nation = ref(s.Nation, nations);
     s.SecondNation = ref(s.SecondNation, nations);
-    s.NationalJob = ref(s.NationalJob, nations);
+    // national_club is a row of the club table: a national side, whose nation is the one the job is for
+    const nt = s.NationalJob >= clubs.length ? ref(s.NationalJob - clubs.length, nationalTeams) : null;
+    s.NationalTeam = nt;
+    s.NationalJob = nt ? nt.Nation : null;
+    if (nt) nt.Staff.push(s);
     s.ClubJob = ref(s.ClubJob, clubs);
     s.Player = ref(s.Player, players);
     s.NonPlayer = ref(s.NonPlayer, nonPlayers);
   }
   const STAFF_REFS = ['FavStaff1', 'FavStaff2', 'FavStaff3', 'DisStaff1', 'DisStaff2', 'DisStaff3', 'Chairman', 'Manager', 'AssistantManager'];
   const STAFF_ARRAYS = ['Directors', 'Squad', 'Coaches', 'Scouts', 'Physios', 'TeamSelected'];
-  for (const c of clubs) {
+  for (const c of [...clubs, ...nationalTeams]) {
     for (const k of STAFF_REFS) c[k] = ref(c[k], staff);
     for (const k of STAFF_ARRAYS) c[k] = c[k].map((i) => ref(i, staff));
   }
@@ -454,11 +472,11 @@ async function loadDatabase(input, cb = {}) {
   }
 
   progress(100);
-  return { kind, game, dataYear, dateShift: shift, compressed, version, schemaWarning, gameDate, blocks, nations, divisions, clubs, firstNames, secondNames, commonNames, players, nonPlayers, staff, contracts };
+  return { kind, game, dataYear, dateShift: shift, compressed, version, schemaWarning, gameDate, blocks, nations, divisions, clubs, nationalTeams, firstNames, secondNames, commonNames, players, nonPlayers, staff, contracts };
 }
 const PLAYER_MAP = PLAYER_FIELDS;
 
 module.exports = {
   SCHEMA_VERSION, loadDatabase, SCHEMAS, COMPILED, SIZES, playerConvert, ratingFromRaw, isScaled, decodeCString, encodeWindows1252,
-  newGameDate, schema, core,
+  newGameDate, schema, core, RELATIVE,
 };
