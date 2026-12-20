@@ -12,7 +12,8 @@
     "test": "node --test test/core.test.js test/rolerating.test.js test/attributes.test.js test/database.test.js test/inmatch.test.js",
     "dist": "npm run bundle && electron-builder --win portable --x64",
     "dist:dir": "npm run bundle && electron-builder --win dir",
-    "dist32": "npm run bundle && electron-builder --win portable --ia32"
+    "dist32": "npm run bundle && electron-builder --win portable --ia32",
+    "dist:win7": "npm run bundle && electron-builder --win portable --x64 --ia32 -c.electronVersion=22.3.27"
   },
   "devDependencies": {
     "electron": "^33.2.1",
