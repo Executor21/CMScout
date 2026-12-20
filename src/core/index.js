@@ -8,5 +8,6 @@ module.exports = {
   columns: require('./columns'),
   search: require('./search'),
   pls: require('./pls'),
+  dbmatch: require('./dbmatch'),
   writers: require('./writers'),
 };

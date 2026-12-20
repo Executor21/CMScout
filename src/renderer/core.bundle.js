@@ -8115,6 +8115,45 @@ var CM = (() => {
     }
   });
 
+  // src/core/dbmatch.js
+  var require_dbmatch = __commonJS({
+    "src/core/dbmatch.js"(exports, module) {
+      "use strict";
+      var F = require_cmfunctions();
+      var norm = (s) => s ? s.Name.toLowerCase() : "";
+      var key = (s) => `${norm(s.FirstName)}|${norm(s.SecondName)}|${norm(s.CommonName)}`;
+      var hasRealDob = (s) => s.DateOfBirth.year >= 1901;
+      function agrees(s, t, dbDate, saveDate) {
+        if (s.Nation !== null && t.Nation !== null && s.Nation.Name !== t.Nation.Name) return false;
+        if (hasRealDob(s)) return s.DateOfBirth.day === t.DateOfBirth.day;
+        const dbAge = s.YearOfBirth < 1901 ? s.YearOfBirth : F.cmAge(dbDate, s.DateOfBirth);
+        return Math.abs(dbAge - F.cmAge(saveDate, t.DateOfBirth)) <= 1;
+      }
+      function matchToSave(rows, dbDate, target) {
+        const index = /* @__PURE__ */ new Map();
+        for (const t of target.staff) {
+          if (!t.Player) continue;
+          const k = key(t);
+          const l = index.get(k);
+          if (l) l.push(t);
+          else index.set(k, [t]);
+        }
+        const found = [], pairs = [];
+        let missing = 0, ambiguous = 0;
+        for (const s of rows) {
+          const c = (index.get(key(s)) || []).filter((t) => agrees(s, t, dbDate, target.gameDate));
+          if (c.length === 1) {
+            found.push(c[0]);
+            pairs.push([s, c[0]]);
+          } else if (c.length === 0) missing++;
+          else ambiguous++;
+        }
+        return { found, pairs, missing, ambiguous };
+      }
+      module.exports = { matchToSave };
+    }
+  });
+
   // src/core/writers.js
   var require_writers = __commonJS({
     "src/core/writers.js"(exports, module) {
@@ -8154,6 +8193,7 @@ var CM = (() => {
         columns: require_columns(),
         search: require_search(),
         pls: require_pls(),
+        dbmatch: require_dbmatch(),
         writers: require_writers()
       };
     }

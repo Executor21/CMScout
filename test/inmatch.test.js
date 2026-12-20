@@ -80,3 +80,20 @@ test('a database folder: national sides from nat_club.dat, no in-match values', 
   // sort tag 5 puts unknown values last without throwing
   assert.equal(C.compare(dep, s, s, db.gameDate), 0);
 });
+
+// 4.2.1: players of a database found in a new game by name, nation and birth date (for a .pls list)
+const ORIG = '/mnt/project-files/Full Games Installation Folder/Championship Manager 01-02/Data';
+test('database players are found in a saved game made from it', { skip: fs.existsSync(ORIG) && fs.existsSync(path.join(SAVES, 'Original.sav')) ? false : 'needs the original Data and Original.sav' }, async () => {
+  const files = {};
+  for (const f of fs.readdirSync(ORIG)) if (/\.dat$/i.test(f)) { const b = fs.readFileSync(path.join(ORIG, f)); files[f] = new Uint8Array(b.buffer, b.byteOffset, b.byteLength); }
+  const db = await F.loadDatabase({ files, dataYear: 2001, seasonYear: 2001 }, { yieldUI: false });
+  const b = fs.readFileSync(path.join(SAVES, 'Original.sav'));
+  const sv = await F.loadDatabase(new Uint8Array(b.buffer, b.byteOffset, b.byteLength), { yieldUI: false });
+  const m = require('../src/core/dbmatch').matchToSave(db.staff.filter((s) => s.Player), db.gameDate, sv);
+  assert.ok(m.found.length > 2500 && m.ambiguous === 0);
+  const sameClub = m.pairs.filter(([s, t]) => (s.ClubJob && t.ClubJob ? s.ClubJob.Name === t.ClubJob.Name : s.ClubJob === t.ClubJob)).length;
+  assert.ok(sameClub / m.pairs.length > 0.99, `same club ${sameClub} of ${m.pairs.length}`);
+  assert.ok(m.pairs.every(([s, t]) => !s.Nation || !t.Nation || s.Nation.Name === t.Nation.Name));
+  // the ids differ: that is why the database's own numbers cannot go in a .pls
+  assert.ok(m.pairs.every(([s, t]) => t.ID < sv.staff.length) && m.pairs.some(([s, t]) => s.ID !== t.ID));
+});

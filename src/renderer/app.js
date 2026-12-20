@@ -1,6 +1,6 @@
 'use strict';
 (() => {
-  const { loadDatabase, inmatch: IM, columns: C, search: S, cm, scout, roles, pls, writers, encodeWindows1252 } = window.CM;
+  const { loadDatabase, dbmatch, inmatch: IM, columns: C, search: S, cm, scout, roles, pls, writers, encodeWindows1252 } = window.CM;
   const api = window.api;
   const ROW_H = 18;
 
@@ -746,7 +746,7 @@
 
   function showAbout() {
     openDialog('About CM Scout', el('div', { style: 'width:420px;line-height:1.55' },
-      el('b', { text: 'CM Scout \u2014 Version 4.1.0' }), el('br'),
+      el('b', { text: 'CM Scout \u2014 Version 4.2.1' }), el('br'),
       'A modern scouting and save game tool for Championship Manager 01/02.', el('br'),
       '\u00a9 2026 Executor21', el('br'), el('br'),
       'Credits: Inspired by the original CM Scout 2.0 by Michael Nygreen and by CM Agent 1.0 by Aidan Chan.'), [{ label: 'OK', def: true, value: 'ok' }]);
@@ -819,7 +819,7 @@
     const cols = state.cols.map((c) => ({ id: c.id, caption: C.defs[c.id][0] }));
     const get = (id, s) => C.getText(id, s, gd);
     let res;
-    if (ext === '.pls' && state.db.kind === 'database') { alertBox('A .pls scout list is for a saved game: the game finds its players by their place in the save. With a database open, save the list as .csv or .txt.', 'warning'); return; }
+    if (ext === '.pls' && state.db.kind === 'database') { await saveListForGame(file, dir); return; }
     if (ext === '.pls') {
       res = await api.writeFile({ file, data: pls.writeList(state.rows, { interested: !!state.settings.interested, fixForCm0102: true }) });
     } else if (ext === '.csv') res = await api.writeFile({ file, data: encodeWindows1252(writers.writeCsv(state.rows, cols, get)) });
@@ -827,6 +827,39 @@
     else { alertBox('Unknown file type. Use .pls, .csv or .txt', 'warning'); return; }
     if (!res.ok) { alertBox('Could not write the file: ' + res.error, 'error'); return; }
     state.settings = await api.setSettings({ saveDir: dir });
+  }
+
+  // A .pls list points at players by their place in a saved game, and a new game does not keep the numbers of the database
+  // (it loads only the chosen leagues, in a new order). So with a database open the list is written for a saved game that
+  // you choose (a new game made from this database): its players are found there by name, nation and birth date, and the
+  // players that game did not load are left out.
+  async function saveListForGame(file, dir) {
+    const pick = await new Promise((resolve) => openDialog('Scout list for a saved game', el('div', { style: 'width:440px;line-height:1.5' },
+      'A .pls list is read by the game from a saved game, and a saved game does not keep the numbers of the database: it holds only the players of the leagues you chose, in a new order.', el('br'), el('br'),
+      'Choose a new game made from this database. CM Scout finds the listed players in it by name, nation and birth date. Players that game did not load are left out of the list.'), [
+      { label: 'Choose saved game...', def: true, value: 'ok' }, { label: 'Cancel', value: 'cancel' }], { onClose: (rv) => resolve(rv === 'ok') }));
+    if (!pick) return;
+    const r = await api.openSave(state.settings.gameDir);
+    if (!r) return;
+    if (r.error) { alertBox(`Could not read the file: ${r.error}`, 'error'); return; }
+    state.settings = await api.setSettings({ gameDir: r.dir });
+    const keep = state.midText;
+    let target;
+    showGauge(true); setProgress(0);
+    try {
+      target = await loadDatabase(new Uint8Array(r.data.buffer || r.data, r.data.byteOffset || 0, r.data.byteLength), { onStatus: (t) => setStatus({ left: t }), onProgress: setProgress });
+    } catch (e) {
+      showGauge(false); setStatus({ left: state.gameName, mid: keep }); alertBox(`Could not read the saved game: ${e.message}`, 'error'); return;
+    }
+    showGauge(false); setStatus({ left: state.gameName, mid: keep });
+    if (target.kind !== 'save') { alertBox('That file is not a saved game.', 'error'); return; }
+    const m = dbmatch.matchToSave(state.rows.filter((x) => x.Player), state.db.gameDate, target);
+    const list = [...new Set(m.found)];
+    if (!list.length) { alertBox(`None of the ${state.rows.length} players is in that saved game, so no list was written.`, 'warning'); return; }
+    const res = await api.writeFile({ file, data: pls.writeList(list, { interested: !!state.settings.interested, fixForCm0102: true }) });
+    if (!res.ok) { alertBox('Could not write the file: ' + res.error, 'error'); return; }
+    state.settings = await api.setSettings({ saveDir: dir });
+    alertBox(`${list.length} of ${state.rows.length} players written, for the saved game ${r.name}.` + (list.length < state.rows.length ? `\n${state.rows.length - list.length} players are not in that game (leagues not loaded) or could not be told apart, and are left out.` : ''), 'info');
   }
 
   // ------------------------------------------------------------------ boot
