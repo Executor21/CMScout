@@ -755,7 +755,7 @@
   function showAbout() {
     openDialog('About CM Scout', el('div', { style: 'width:420px;line-height:1.55' },
       el('b', { text: 'CM Scout' }), el('br'),
-      'Version 4.3', el('br'), el('br'),
+      'Version 4.4', el('br'), el('br'),
       'A modern scouting and save game tool for Championship Manager 01/02.', el('br'), el('br'),
       'Free and open source software (MIT license): everyone can take the code.', el('br'),
       el('a', { href: 'https://github.com/Executor21/CMScout', target: '_blank', text: 'github.com/Executor21/CMScout' }), el('br'), el('br'),

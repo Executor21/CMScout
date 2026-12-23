@@ -1,5 +1,8 @@
 # Changelog — CM Scout
 
+## 4.4
+- **Fix:** a player with a random potential ability (-1 or -2 in a database) was shown as 65535 or 65534. It is now shown as -1 or -2. Rounded version number (4.4).
+
 ## 4.3
 - **Windows 7 / 8 / 8.1 builds** (Electron 22, the last version that runs there): `... Win7 x64.exe` and `... Win7 x32.exe` next to the normal ones. Same program and version; build them with `npm run dist:win7`.
 - **Dark theme.** Options > Dark Theme / Light Theme; the default stays light. Saved in the settings, also used by every window and dialog.

@@ -292,7 +292,7 @@ function recordReader(table, rec, map) {
     else if (d.ptrs !== undefined) shape = (v) => (Array.isArray(v) ? v : new Array(d.ptrs).fill(-1));
     else if (d.bytes !== undefined) shape = (v) => v || new Uint8Array(d.bytes);
     else if (d.kind === 'u8') shape = (v) => u8v(v || 0);
-    else if (d.kind === 'u16') shape = (v) => u16v(v || 0);
+    else if (d.kind === 'u16') shape = f.name === 'PotentialAbility' ? (v) => (u16v(v || 0) << 16) >> 16 : (v) => u16v(v || 0);
     else if (d.kind === 'i8') shape = (v) => i8v(v || 0);
     else if (d.kind === 'date') shape = asDate;
     else if (d.kind === 'bool') shape = (v) => !!v;
