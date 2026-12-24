@@ -283,7 +283,7 @@
       ['sweeper', 'Sweeper'], ['defensiveMidfielder', 'Def. Midfielder'], ['attackingMidfielder', 'Att. Midfielder'],
       ['leftSide', 'Left Side'], ['central', 'Central'], ['rightSide', 'Right Side'], ['wingBack', 'Wing Back'], ['freeRole', 'Free Role']];
     F.pos = {}; for (const [k, l] of posDefs) F.pos[k] = check(l);
-    F.ability = range('Ability:', 0, 200, [0, 200]); F.potential = range('Potential Ability:', 0, 200, [0, 200]); F.scout = range('Scout Rating:', 0, 100, [0, 100]); F.bestRole = range('Best Role Rating:', 0, 100, [0, 100]);
+    F.ability = range('Ability:', 0, 200, [0, 200]); F.potential = range('Potential Ability:', -2, 200, [-2, 200]); F.potential.row.title = '-1 and -2 are random potentials: the game gives the number when a new game starts'; F.scout = range('Scout Rating:', 0, 100, [0, 100]); F.bestRole = range('Best Role Rating:', 0, 100, [0, 100]);
     const ROLE_LABELS = ['Goalkeeper:', 'Defender:', 'Wing Back:', 'Def. Midfielder:', 'Midfielder:', 'Winger:', 'Att. Midfielder:', 'Forward:', 'Striker:'];
     F.roles = ROLE_LABELS.map((t) => range(t, 0, 100, [0, 100]));
     F.homeRep = range('Home Reputation', 0, 10000, [0, 10000]); F.currentRep = range('Current Reputation', 0, 10000, [0, 10000]);
@@ -369,8 +369,9 @@
 
   function showPlayerSearch() {
     if (!state.db) return;
-    if (!searchForm || searchForm.db !== state.db) { searchForm = buildSearchForm(); searchForm.db = state.db; searchForm.write(state.criteria); }
+    if (!searchForm || searchForm.db !== state.db) { searchForm = buildSearchForm(); searchForm.db = state.db; }
     const F = searchForm;
+    F.write(state.criteria);   // the search as it was last run, also after Cancel
     openDialog('Player Search', F.root, [
       { label: 'OK', def: true, value: 'ok', onClick: () => { state.criteria = F.read(); } },
       { label: 'Cancel', value: 'cancel' },
@@ -752,10 +753,11 @@
     if (save) api.setSettings({ theme: t }).then((s) => { state.settings = s; });
   }
 
-  function showAbout() {
+  async function showAbout() {
+    const { version } = await api.info();
     openDialog('About CM Scout', el('div', { style: 'width:420px;line-height:1.55' },
       el('b', { text: 'CM Scout' }), el('br'),
-      'Version 4.5', el('br'), el('br'),
+      `Version ${version.replace(/\.0$/, '')}`, el('br'), el('br'),
       'A modern scouting and save game tool for Championship Manager 01/02.', el('br'), el('br'),
       'Free and open source software (MIT license): everyone can take the code.', el('br'),
       el('a', { href: 'https://github.com/Executor21/CMScout', target: '_blank', text: 'github.com/Executor21/CMScout' }), el('br'), el('br'),
@@ -794,6 +796,17 @@
     alertBox(lines.join('\n'), p.games.original.status === 'no' && p.games.bosman.status === 'no' ? 'warning' : 'info');
   }
 
+  /** The search stays when another file is opened: the nations and the division are found again by their names (their numbers differ from file to file) */
+  let criteriaNames = null;
+  function keepCriteria(db) {
+    const c = state.criteria, old = criteriaNames;
+    const names = { nations: db.nations.map((n) => n.Name), divisions: db.divisions.map((d) => d.Name) };
+    if (old) for (const [key, list] of [['nation', 'nations'], ['based', 'nations'], ['division', 'divisions']]) {
+      if (c[key] >= 0) c[key] = names[list].indexOf(old[list][c[key]]);
+    }
+    criteriaNames = names;
+  }
+
   async function loadBytes(name, bytes, dbProfile) {
     activateTab('main');
     state.db = null; state.rows = []; setRows([]); refreshShortlist(); updateMenuState();
@@ -803,6 +816,7 @@
     try {
       const db = await loadDatabase(bytes, { onStatus: (t) => setStatus({ left: t }), onProgress: setProgress });
       state.db = db;
+      keepCriteria(db);
       refreshShortlist();
       state.gameName = dbProfile ? name : name.replace(/\.[^.]*$/, '');
       searchForm = null;

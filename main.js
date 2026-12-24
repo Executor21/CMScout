@@ -78,6 +78,7 @@ ipcMain.handle('theme', (_e, t) => {
   const menu = Menu.getApplicationMenu(), it = menu && menu.getMenuItemById(theme === 'dark' ? 'themeDark' : 'themeLight');
   if (it) it.checked = true;
 });
+ipcMain.handle('app:info', () => ({ version: app.getVersion() }));
 ipcMain.handle('settings:get', () => readSettings());
 ipcMain.handle('settings:set', (_e, patch) => { const cur = { ...readSettings(), ...patch }; writeSettings(cur); return cur; });
 

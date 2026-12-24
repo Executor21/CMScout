@@ -5655,7 +5655,19 @@ var CM = (() => {
     "lib/cm0102-core/dist/src/scout/cmfunctions.js"(exports, module) {
       "use strict";
       var DELPHI_EPOCH = Date.UTC(1899, 11, 30);
+      var MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
       function cmDateToString(d) {
+        const leap = d.leap === 1;
+        if (d.day >= 0 && d.day < (leap ? 366 : 365)) {
+          let day = d.day, m = 0;
+          for (; m < 12; m++) {
+            const n = MONTH_DAYS[m] + (m === 1 && leap ? 1 : 0);
+            if (day < n)
+              break;
+            day -= n;
+          }
+          return `${day + 1}.${m + 1}.${d.year}`;
+        }
         let days = 2 + d.day;
         if (d.leap === 1)
           days -= 1;
@@ -7992,7 +8004,7 @@ var CM = (() => {
             rightSide: false
           },
           ability: [0, 200],
-          potential: [0, 200],
+          potential: [-2, 200],
           scoutRating: [0, 100],
           bestRole: [0, 100],
           roles: RR.ROLES.map(() => [0, 100]),
@@ -8071,7 +8083,7 @@ var CM = (() => {
             });
         };
         range(c.ability, 0, 200, (s) => s.Player.CurrentAbility);
-        range(c.potential, 0, 200, (s) => s.Player.PotentialAbility);
+        range(c.potential, -2, 200, (s) => s.Player.PotentialAbility);
         range(c.scoutRating, 0, 100, (s) => S.scoutRatingDbl(s));
         range(c.bestRole || [0, 100], 0, 100, (s) => Math.floor(RR.bestValue(s)));
         RR.ROLES.forEach((_, i) => range(c.roles && c.roles[i] || [0, 100], 0, 100, (s) => Math.floor(RR.compute(s).ratings[i])));
@@ -8350,9 +8362,13 @@ var CM = (() => {
     "lib/cm0102-core/dist/src/scout/writers.js"(exports, module) {
       "use strict";
       function writeCsv(players, columns, getText) {
-        const lines = [columns.map((c) => c.caption).join(";")];
+        const cell = (t) => {
+          t = String(t ?? "");
+          return /[;"\r\n]/.test(t) ? `"${t.replace(/"/g, '""')}"` : t;
+        };
+        const lines = [columns.map((c) => cell(c.caption)).join(";")];
         for (const s of players)
-          lines.push(columns.map((c) => getText(c.id, s)).join(";"));
+          lines.push(columns.map((c) => cell(getText(c.id, s))).join(";"));
         return lines.join("\r\n") + "\r\n";
       }
       function writeTxt(players, columns, getText) {

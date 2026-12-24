@@ -1,4 +1,4 @@
-# CM Scout 4.6 (Electron)
+# CM Scout 4.7 (Electron)
 
 CM Scout 4.0 — εργαλείο scouting για το Championship Manager 01/02 (Electron/JavaScript), εμπνευσμένο από το CM Scout 2.00 του Michael Nygreen και το CM Agent 1.0 του Aidan Chan.
 Διαβάζει saved games του Championship Manager 01/02 και γράφει λίστες `.pls` που **το CM 01/02 διαβάζει κατευθείαν** – δεν χρειάζεται πια το CMScout PLSFixer32.

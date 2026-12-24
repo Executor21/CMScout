@@ -1,5 +1,12 @@
 # Changelog — CM Scout
 
+## 4.7
+- **Fix:** Player Search found no player with a random potential ability (-1 or -2) when a database was open. The Potential Ability boxes now go from -2 to 200.
+- **Fix:** dates in January and February of leap years were shown one day early.
+- **Fix:** the search is kept when you open another file, but the nations and the division are found again by name (before, their numbers could point to others). Cancel in the search window forgets what was typed.
+- **Fix:** a .csv list with a `;` or a quote in a name opens correctly.
+- About shows the real version (it still said 4.5). Built on cm0102-core 1.4.
+
 ## 4.6
 - No change for users: built on cm0102-core 1.3 (shared library; the code this app uses from it is unchanged). Checked: every cell of every column and every saved byte are the same as in 4.5.
 

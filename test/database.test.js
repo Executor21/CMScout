@@ -54,3 +54,16 @@ test('every database under CMSCOUT_TEST_DBS loads', { skip: DBS ? false : 'set C
     for (const s of db.staff) if (s.Player) { C.getText(C.NAME, s, db.gameDate); C.getText(C.AGE, s, db.gameDate); C.getText(C.POSITION, s, db.gameDate); }
   }
 });
+
+test('the player search finds the players with a random potential (-1, -2)', { skip: fs.existsSync(DATA) ? false : 'no Data folder' }, async () => {
+  const p = node.databaseProfile(DATA), S = core.search;
+  const db = await core.loadDatabase({ files: read(DATA), dataYear: p.dataYear }, { yieldUI: false });
+  const people = db.staff.filter((s) => s.Player), random = people.filter((s) => s.Player.PotentialAbility < 0);
+  assert.ok(random.length > 100);
+  const find = async (potential) => (await S.searchPlayers(db, { ...S.defaultCriteria(), ability: [0, 200], potential }, { yieldUI: false }));
+  const all = await find(S.defaultCriteria().potential);
+  assert.equal(all.filter((s) => s.Player.PotentialAbility < 0).length, random.length);
+  assert.equal((await find([-2, -1])).length, random.length);
+  assert.equal((await find([-2, -2])).length, random.filter((s) => s.Player.PotentialAbility === -2).length);
+  assert.ok((await find([1, 200])).every((s) => s.Player.PotentialAbility > 0));
+});
