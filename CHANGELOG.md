@@ -1,5 +1,12 @@
 # Changelog — CM Scout
 
+## 4.8
+- **Player Search, Show Negative PA:** two boxes, -2 and -1, choose the players with a random potential ability; tick one or both. They are there only when a database is open: in a saved game the game has already given every player his number. The Potential Ability boxes go from 0 to 200 again.
+  - Ticked with the range at 0 - 200: only these players. Ticked with another range (e.g. 150 - 200): the players of the range and these. Nothing ticked: a changed range leaves them out.
+  - What the game does with them (read in cm0102.exe 3.9.68): -2 becomes mostly 120 to 200, -1 mostly 80 to 160, and never less than the current ability.
+- **Clear** (was Reset) in Player Search removes all the filters at once, for good: they do not come back after Cancel.
+- Built on cm0102-core 1.5.
+
 ## 4.7
 - **Fix:** Player Search found no player with a random potential ability (-1 or -2) when a database was open. The Potential Ability boxes now go from -2 to 200.
 - **Fix:** dates in January and February of leap years were shown one day early.

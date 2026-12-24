@@ -8004,7 +8004,8 @@ var CM = (() => {
             rightSide: false
           },
           ability: [0, 200],
-          potential: [-2, 200],
+          potential: [0, 200],
+          negativePotential: { minus2: false, minus1: false },
           scoutRating: [0, 100],
           bestRole: [0, 100],
           roles: RR.ROLES.map(() => [0, 100]),
@@ -8083,7 +8084,16 @@ var CM = (() => {
             });
         };
         range(c.ability, 0, 200, (s) => s.Player.CurrentAbility);
-        range(c.potential, -2, 200, (s) => s.Player.PotentialAbility);
+        const np = db.kind === "database" && c.negativePotential || {};
+        const negative = [np.minus2 && -2, np.minus1 && -1].filter(Boolean);
+        if (negative.length) {
+          const [mn, mx] = c.potential, ranged = mn > 0 || mx < 200;
+          preds.push((s) => {
+            const v = s.Player.PotentialAbility;
+            return negative.includes(v) || ranged && v >= mn && v <= mx;
+          });
+        } else
+          range(c.potential, 0, 200, (s) => s.Player.PotentialAbility);
         range(c.scoutRating, 0, 100, (s) => S.scoutRatingDbl(s));
         range(c.bestRole || [0, 100], 0, 100, (s) => Math.floor(RR.bestValue(s)));
         RR.ROLES.forEach((_, i) => range(c.roles && c.roles[i] || [0, 100], 0, 100, (s) => Math.floor(RR.compute(s).ratings[i])));

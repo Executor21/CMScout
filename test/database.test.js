@@ -60,10 +60,14 @@ test('the player search finds the players with a random potential (-1, -2)', { s
   const db = await core.loadDatabase({ files: read(DATA), dataYear: p.dataYear }, { yieldUI: false });
   const people = db.staff.filter((s) => s.Player), random = people.filter((s) => s.Player.PotentialAbility < 0);
   assert.ok(random.length > 100);
-  const find = async (potential) => (await S.searchPlayers(db, { ...S.defaultCriteria(), ability: [0, 200], potential }, { yieldUI: false }));
-  const all = await find(S.defaultCriteria().potential);
-  assert.equal(all.filter((s) => s.Player.PotentialAbility < 0).length, random.length);
-  assert.equal((await find([-2, -1])).length, random.length);
-  assert.equal((await find([-2, -2])).length, random.filter((s) => s.Player.PotentialAbility === -2).length);
-  assert.ok((await find([1, 200])).every((s) => s.Player.PotentialAbility > 0));
+  const find = async (minus2, minus1, potential = [0, 200], from = db) => (await S.searchPlayers(from, { ...S.defaultCriteria(), potential, negativePotential: { minus2, minus1 } }, { yieldUI: false })).map((s) => s.Player.PotentialAbility);
+  const count = (f) => people.filter((s) => f(s.Player.PotentialAbility)).length;
+  assert.equal((await find(false, false)).length, people.length);                 // no filter: everybody
+  assert.equal((await find(true, true)).length, random.length);
+  assert.ok((await find(true, false)).every((v) => v === -2));
+  assert.equal((await find(true, false)).length, count((v) => v === -2));
+  assert.equal((await find(false, true)).length, count((v) => v === -1));
+  assert.equal((await find(false, false, [150, 200])).length, count((v) => v >= 150));   // a range alone never finds them
+  assert.equal((await find(true, false, [150, 200])).length, count((v) => v >= 150 || v === -2));
+  assert.equal((await find(true, true, [0, 200], { ...db, kind: 'save' })).length, people.length);   // a save: no such choice
 });
