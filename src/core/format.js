@@ -173,6 +173,7 @@ const PLAYER_FIELDS = {
   Versatility: 'versatility', Vision: 'vision', WorkRate: 'work_rate', PlayerMorale: 'unknown_45',
 };
 const RELATIVE = core.relativeFields(schema()).map((c) => Object.keys(PLAYER_FIELDS).find((k) => PLAYER_FIELDS[k] === c));
+require('../../lib/cm0102-core/dist/src/scout/inmatch').setRelative(RELATIVE);
 
 /** The 1-20 rating the game shows for a relative attribute byte `raw` (s8) with ability term `a` */
 function ratingFromRaw(raw, a) { return core.ratingFromRaw(schema(), raw > 127 ? raw - 256 : raw, a); }

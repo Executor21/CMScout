@@ -57,8 +57,8 @@ test('search filters', async () => {
 });
 
 test('scout rating weights add up to 100 % for perfect players', () => {
-  const p = {}; for (const k of Object.keys(require('../src/core/scoutWeights'))) void k;
-  const W = require('../src/core/scoutWeights');
+  const p = {}; for (const k of Object.keys(require('../lib/cm0102-core/dist/src/scout/scoutWeights'))) void k;
+  const W = require('../lib/cm0102-core/dist/src/scout/scoutWeights');
   for (const [key, def] of Object.entries(W)) {
     const staff = { Player: { CurrentAbility: 200 } };
     for (const t of def.terms) {

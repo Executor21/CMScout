@@ -1,5 +1,8 @@
 # Changelog — CM Scout
 
+## 4.5
+- **Shared library.** The scouting code that CM Scout and CM3 Series Suite carried twice (columns, weights, role ratings, search, .pls files, in-match values, Delphi-style functions, writers) now lives once in cm0102-core 1.1 (`lib/cm0102-core/dist/src/scout`). No change for you: the same columns, ratings and files as 4.4 (checked on a save and on a database, every cell of every column identical). Rounded version number (4.5).
+
 ## 4.4
 - **Fix:** a player with a random potential ability (-1 or -2 in a database) was shown as 65535 or 65534. It is now shown as -1 or -2. Rounded version number (4.4).
 

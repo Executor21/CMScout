@@ -4514,6 +4514,154 @@ var CM = (() => {
     }
   });
 
+  // lib/cm0102-core/dist/src/scout/inmatch.js
+  var require_inmatch = __commonJS({
+    "lib/cm0102-core/dist/src/scout/inmatch.js"(exports, module) {
+      "use strict";
+      var RELATIVE = [];
+      function setRelative(list) {
+        RELATIVE = list;
+      }
+      var bonus = (on, v, threshold, power) => on && v > threshold ? threshold + Math.pow(v - threshold, power) : v;
+      var DEPENDENT = [
+        "Anticipation",
+        "Crossing",
+        "Decisions",
+        "Dribbling",
+        "Finishing",
+        "Handling",
+        "Heading",
+        "LongShots",
+        "Marking",
+        "Movement",
+        "OneOnOnes",
+        "Passing",
+        "Penalties",
+        "Positioning",
+        "Reflexes",
+        "Tackling",
+        "ThrowIns",
+        "Vision"
+      ];
+      var LABELS = {
+        Acceleration: "Acceleration",
+        Aggression: "Aggression",
+        Agility: "Agility",
+        Anticipation: "Anticipation",
+        Balance: "Balance",
+        Bravery: "Bravery",
+        Corners: "Corners",
+        Crossing: "Crossing",
+        Decisions: "Decisions",
+        Dribbling: "Dribbling",
+        Finishing: "Finishing",
+        FreeKicks: "Set Pieces",
+        Handling: "Handling",
+        Heading: "Heading",
+        LongShots: "Long Shots",
+        Marking: "Marking",
+        Movement: "Off The Ball",
+        OneOnOnes: "One On Ones",
+        PlayerPace: "Pace",
+        Passing: "Passing",
+        Penalties: "Penalties",
+        Positioning: "Positioning",
+        Reflexes: "Reflexes",
+        Stamina: "Stamina",
+        Strength: "Strength",
+        Tackling: "Tackling",
+        ThrowIns: "Throw Ins",
+        Vision: "Creativity"
+      };
+      function dependent(f, raw, ca, ctx = {}) {
+        const a = Math.trunc(ca / 2) + 80;
+        const hi = a > 150;
+        let r = raw;
+        if (f === "Movement") {
+          if (ctx.age > 36)
+            r = raw * 0.75;
+          else if (ctx.defensiveMidfielder === 20)
+            r = raw * 0.85;
+        } else if (f === "Vision" && raw > 10) {
+          if (ca < 80)
+            r = 10 + (raw - 10) * 0.75;
+          else if (ca < 125)
+            r = 10 + (raw - 10) * 0.85;
+        }
+        let v = (2 * r + a) * 0.1;
+        switch (f) {
+          case "Anticipation":
+            v = Math.max(0, v + 0.23) / 2 + 5;
+            break;
+          case "Crossing":
+          case "Finishing":
+            v = bonus(hi, v, 16, 1.25);
+            break;
+          case "Heading":
+            v = bonus(hi, v, 18, 1.2);
+            break;
+          case "Marking":
+          case "Positioning":
+            v = bonus(hi, v, 16, 1.2);
+            break;
+          case "Movement":
+            v = (v + 0.13) * 0.65 + 7;
+            break;
+          case "Passing":
+            v = bonus(hi, v, 18, 1.25);
+            break;
+          case "Vision":
+            v = bonus(hi, v, 17, 1.2);
+            break;
+          default:
+            break;
+        }
+        return Math.max(0, v);
+      }
+      function independent(f, shown) {
+        let v = shown;
+        switch (f) {
+          case "Acceleration":
+          case "PlayerPace":
+            v = bonus(true, shown * 2 / 3 + 0.2, 12, 1.25);
+            break;
+          case "Agility":
+          case "Balance":
+          case "Bravery":
+          case "Corners":
+          case "Strength":
+            v = shown * 0.5 + 0.2;
+            break;
+          case "Aggression":
+            v = shown * 0.5;
+            break;
+          case "FreeKicks":
+            v = shown * 0.57 + 0.2;
+            break;
+          case "Stamina":
+            v = shown * 0.65 + 7.25;
+            break;
+          default:
+            break;
+        }
+        return Math.max(0, v);
+      }
+      var FIELDS = Object.keys(LABELS);
+      var isDependent = new Set(DEPENDENT);
+      function value(p, f, age) {
+        if (isDependent.has(f)) {
+          if (!p.raw)
+            return null;
+          const i = RELATIVE.indexOf(f);
+          return dependent(f, p.raw[i], p.CurrentAbility, { age, defensiveMidfielder: p.DefensiveMidfielder });
+        }
+        return independent(f, p[f]);
+      }
+      var fmt = (v) => v === null || v === void 0 ? "-" : v.toFixed(1);
+      module.exports = { FIELDS, LABELS, DEPENDENT, dependent, independent, value, fmt, setRelative };
+    }
+  });
+
   // src/core/format.js
   var require_format = __commonJS({
     "src/core/format.js"(exports, module) {
@@ -4937,6 +5085,7 @@ var CM = (() => {
         PlayerMorale: "unknown_45"
       };
       var RELATIVE = core.relativeFields(schema()).map((c) => Object.keys(PLAYER_FIELDS).find((k) => PLAYER_FIELDS[k] === c));
+      require_inmatch().setRelative(RELATIVE);
       function ratingFromRaw(raw, a) {
         return core.ratingFromRaw(schema(), raw > 127 ? raw - 256 : raw, a);
       }
@@ -5404,20 +5553,22 @@ var CM = (() => {
     }
   });
 
-  // src/core/cmfunctions.js
+  // lib/cm0102-core/dist/src/scout/cmfunctions.js
   var require_cmfunctions = __commonJS({
-    "src/core/cmfunctions.js"(exports, module) {
+    "lib/cm0102-core/dist/src/scout/cmfunctions.js"(exports, module) {
       "use strict";
       var DELPHI_EPOCH = Date.UTC(1899, 11, 30);
       function cmDateToString(d) {
         let days = 2 + d.day;
-        if (d.leap === 1) days -= 1;
+        if (d.leap === 1)
+          days -= 1;
         const dt = new Date(DELPHI_EPOCH + days * 864e5);
         return `${dt.getUTCDate()}.${dt.getUTCMonth() + 1}.${d.year}`;
       }
       function cmAge(today, born) {
         let r = today.year - born.year & 255;
-        if (today.day < born.day) r = r - 1 & 255;
+        if (today.day < born.day)
+          r = r - 1 & 255;
         return r;
       }
       function shortPosition(p) {
@@ -5425,21 +5576,32 @@ var CM = (() => {
         const add = (s) => {
           r = r ? `${r}/${s}` : s;
         };
-        if (p.Goalkeeper > 14) r = "GK";
-        if (p.Sweeper > 14) add("SW");
-        if (p.Defender > 14) add("D");
-        if (p.DefensiveMidfielder > 14) add("DM");
-        if (p.Midfielder > 14 && p.DefensiveMidfielder <= 14 && p.AttackingMidfielder <= 14) add("M");
-        if (p.AttackingMidfielder > 14 && p.DefensiveMidfielder <= 14 && (p.Attacker <= 14 || p.Attacker > 14 && p.Midfielder > 14) || p.WingBack > 14 && p.DefensiveMidfielder <= 14 && (p.Attacker <= 14 || p.Attacker > 14 && p.Midfielder > 14)) add("AM");
+        if (p.Goalkeeper > 14)
+          r = "GK";
+        if (p.Sweeper > 14)
+          add("SW");
+        if (p.Defender > 14)
+          add("D");
+        if (p.DefensiveMidfielder > 14)
+          add("DM");
+        if (p.Midfielder > 14 && p.DefensiveMidfielder <= 14 && p.AttackingMidfielder <= 14)
+          add("M");
+        if (p.AttackingMidfielder > 14 && p.DefensiveMidfielder <= 14 && (p.Attacker <= 14 || p.Attacker > 14 && p.Midfielder > 14) || p.WingBack > 14 && p.DefensiveMidfielder <= 14 && (p.Attacker <= 14 || p.Attacker > 14 && p.Midfielder > 14))
+          add("AM");
         if (p.Attacker > 14) {
-          if (p.AttackingMidfielder > 14 || p.LeftSide > 14 || p.RightSide > 14 || p.FreeRole > 14) add("F");
-          else add("S");
+          if (p.AttackingMidfielder > 14 || p.LeftSide > 14 || p.RightSide > 14 || p.FreeRole > 14)
+            add("F");
+          else
+            add("S");
         }
         if (p.Goalkeeper < 15) {
           let sites = "";
-          if (p.RightSide > 14) sites = "R";
-          if (p.LeftSide > 14) sites += "L";
-          if (p.Central > 14) sites += "C";
+          if (p.RightSide > 14)
+            sites = "R";
+          if (p.LeftSide > 14)
+            sites += "L";
+          if (p.Central > 14)
+            sites += "C";
           r = `${r} ${sites}`;
         }
         return r;
@@ -5449,21 +5611,32 @@ var CM = (() => {
         const add = (s) => {
           r = r ? `${r}/${s}` : s;
         };
-        if (p.Goalkeeper > 14) r = "Goalkeeper";
-        if (p.Sweeper > 14) add("Sweeper");
-        if (p.Defender > 14) add("Defender");
-        if (p.DefensiveMidfielder > 14) add("Defensive Midfielder");
-        if (p.Midfielder > 14 && p.DefensiveMidfielder <= 14 && p.AttackingMidfielder <= 14) add("Midfielder");
-        if (p.AttackingMidfielder > 14 && p.DefensiveMidfielder <= 14 && (p.Attacker <= 14 || p.Attacker > 14 && p.Midfielder > 14) || p.WingBack > 14 && p.DefensiveMidfielder <= 14 && (p.Attacker <= 14 || p.Attacker > 14 && p.Midfielder > 14)) add("Attacking Midfielder");
+        if (p.Goalkeeper > 14)
+          r = "Goalkeeper";
+        if (p.Sweeper > 14)
+          add("Sweeper");
+        if (p.Defender > 14)
+          add("Defender");
+        if (p.DefensiveMidfielder > 14)
+          add("Defensive Midfielder");
+        if (p.Midfielder > 14 && p.DefensiveMidfielder <= 14 && p.AttackingMidfielder <= 14)
+          add("Midfielder");
+        if (p.AttackingMidfielder > 14 && p.DefensiveMidfielder <= 14 && (p.Attacker <= 14 || p.Attacker > 14 && p.Midfielder > 14) || p.WingBack > 14 && p.DefensiveMidfielder <= 14 && (p.Attacker <= 14 || p.Attacker > 14 && p.Midfielder > 14))
+          add("Attacking Midfielder");
         if (p.Attacker > 14) {
-          if (p.AttackingMidfielder > 14 || p.LeftSide > 14 || p.RightSide > 14 || p.FreeRole > 14) add("Forward");
-          else add("Striker");
+          if (p.AttackingMidfielder > 14 || p.LeftSide > 14 || p.RightSide > 14 || p.FreeRole > 14)
+            add("Forward");
+          else
+            add("Striker");
         }
         if (p.Goalkeeper < 15) {
           const sides = [];
-          if (p.RightSide > 14) sides.push("Right");
-          if (p.LeftSide > 14) sides.push("Left");
-          if (p.Central > 14) sides.push("Central");
+          if (p.RightSide > 14)
+            sides.push("Right");
+          if (p.LeftSide > 14)
+            sides.push("Left");
+          if (p.Central > 14)
+            sides.push("Central");
           r += ` (${sides.join("/")})`;
         }
         return r;
@@ -5472,18 +5645,27 @@ var CM = (() => {
         const part = (t & 128) !== 0;
         const base = t & 63;
         const prefix = part ? "Part Time" : "Full Time";
-        if (base === 0) return "Invalid";
-        if (base === 1) return `${prefix} Monthly Contract`;
-        if (base === 2) return `${prefix} Contract`;
-        if (base === 3 || base === 4) return "N/A";
-        if (base === 5) return `${prefix} Trial Contract`;
-        if (base === 6 || base === 7) return `${prefix} Loan Contract`;
+        if (base === 0)
+          return "Invalid";
+        if (base === 1)
+          return `${prefix} Monthly Contract`;
+        if (base === 2)
+          return `${prefix} Contract`;
+        if (base === 3 || base === 4)
+          return "N/A";
+        if (base === 5)
+          return `${prefix} Trial Contract`;
+        if (base === 6 || base === 7)
+          return `${prefix} Loan Contract`;
         return `${prefix} Contract`;
       }
       function transferStatusToStr(s) {
-        if ((s & 1) === 1) return "Transfer listed by club";
-        if ((s & 8) === 8) return "Transfer listed by request";
-        if ((s & 2) === 2) return "Listed for loan";
+        if ((s & 1) === 1)
+          return "Transfer listed by club";
+        if ((s & 8) === 8)
+          return "Transfer listed by request";
+        if ((s & 2) === 2)
+          return "Listed for loan";
         return "Unknown";
       }
       var SQUAD_MASKS = [240, 224, 208, 192, 176, 160, 144, 128, 112];
@@ -5510,7 +5692,9 @@ var CM = (() => {
         "This player is on trial"
       ];
       function squadStatusIndex(s) {
-        for (let i = 0; i < SQUAD_MASKS.length; i++) if ((s & SQUAD_MASKS[i]) === 0) return i;
+        for (let i = 0; i < SQUAD_MASKS.length; i++)
+          if ((s & SQUAD_MASKS[i]) === 0)
+            return i;
         return -1;
       }
       var squadStatusToStr = (s) => {
@@ -5522,9 +5706,12 @@ var CM = (() => {
         return i < 0 ? "" : SQUAD_LONG[i];
       };
       function transferStatusIndex(s) {
-        if ((s & 1) === 1) return 0;
-        if ((s & 8) === 8) return 1;
-        if ((s & 2) === 2) return 2;
+        if ((s & 1) === 1)
+          return 0;
+        if ((s & 8) === 8)
+          return 1;
+        if ((s & 2) === 2)
+          return 2;
         return -1;
       }
       module.exports = {
@@ -5543,9 +5730,9 @@ var CM = (() => {
     }
   });
 
-  // src/core/scoutWeights.js
+  // lib/cm0102-core/dist/src/scout/scoutWeights.js
   var require_scoutWeights = __commonJS({
-    "src/core/scoutWeights.js"(exports, module) {
+    "lib/cm0102-core/dist/src/scout/scoutWeights.js"(exports, module) {
       "use strict";
       module.exports = {
         "GK": {
@@ -7177,9 +7364,9 @@ var CM = (() => {
     }
   });
 
-  // src/core/scout.js
+  // lib/cm0102-core/dist/src/scout/scout.js
   var require_scout = __commonJS({
-    "src/core/scout.js"(exports, module) {
+    "lib/cm0102-core/dist/src/scout/scout.js"(exports, module) {
       "use strict";
       var W = require_scoutWeights();
       var STAFF_FIELDS = /* @__PURE__ */ new Set([
@@ -7198,8 +7385,10 @@ var CM = (() => {
         let sum = 0;
         for (const t of def.terms) {
           let v;
-          if (t.f === "CurrentAbility") v = p.CurrentAbility;
-          else v = STAFF_FIELDS.has(t.f) ? staff[t.f] : p[t.f];
+          if (t.f === "CurrentAbility")
+            v = p.CurrentAbility;
+          else
+            v = STAFF_FIELDS.has(t.f) ? staff[t.f] : p[t.f];
           sum += (t.inv ? 21 - v : v) / t.den * t.w;
         }
         return sum / def.total * 100;
@@ -7217,7 +7406,8 @@ var CM = (() => {
       }
       function bestRating(staff) {
         const p = staff.Player;
-        if (!p.scouted) scoutPlayer(staff);
+        if (!p.scouted)
+          scoutPlayer(staff);
         let value = 0, label = "?";
         const consider = (cond, v, l) => {
           if (cond && v > value) {
@@ -7258,9 +7448,9 @@ var CM = (() => {
     }
   });
 
-  // src/core/roleRating.js
+  // lib/cm0102-core/dist/src/scout/roleRating.js
   var require_roleRating = __commonJS({
-    "src/core/roleRating.js"(exports, module) {
+    "lib/cm0102-core/dist/src/scout/roleRating.js"(exports, module) {
       "use strict";
       var ROLES = [
         ["GK", "Goalkeeper", "Goalkeeper"],
@@ -7283,11 +7473,14 @@ var CM = (() => {
         const out = { limit: DEFAULT_LIMIT, weights: clone(DEFAULT_WEIGHTS) };
         if (s && typeof s === "object") {
           const l = parseInt(s.limit, 10);
-          if (l >= 1 && l <= 20) out.limit = l;
-          if (s.weights) for (const [k] of ROLES) {
-            const w = s.weights[k];
-            if (Array.isArray(w) && w.length === 50 && w.every((x) => Number.isInteger(x) && x >= 0 && x <= 6)) out.weights[k] = w.slice();
-          }
+          if (l >= 1 && l <= 20)
+            out.limit = l;
+          if (s.weights)
+            for (const [k] of ROLES) {
+              const w = s.weights[k];
+              if (Array.isArray(w) && w.length === 50 && w.every((x) => Number.isInteger(x) && x >= 0 && x <= 6))
+                out.weights[k] = w.slice();
+            }
         }
         return out;
       }
@@ -7304,8 +7497,10 @@ var CM = (() => {
       var gv = (staff, a) => a[2] ? staff[a[1]] : staff.Player[a[1]];
       function feetSwapped(p) {
         const right = p.RightSide >= 15, left = p.LeftSide >= 15;
-        if (right && !left) return false;
-        if (right && left) return p.LeftFoot > p.RightFoot;
+        if (right && !left)
+          return false;
+        if (right && left)
+          return p.LeftFoot > p.RightFoot;
         return true;
       }
       function eligibleRoles(p) {
@@ -7325,9 +7520,11 @@ var CM = (() => {
       }
       function compute(staff) {
         const p = staff.Player;
-        if (p._rr && p._rrv === version) return p._rr;
+        if (p._rr && p._rrv === version)
+          return p._rr;
         const vals = new Array(48);
-        for (let i = 0; i < 48; i++) vals[i] = gv(staff, ATTRS[i]);
+        for (let i = 0; i < 48; i++)
+          vals[i] = gv(staff, ATTRS[i]);
         vals[18] = 21 - vals[18];
         vals[26] = 21 - vals[26];
         const L = p.LeftFoot, R = p.RightFoot;
@@ -7342,7 +7539,8 @@ var CM = (() => {
             tw += wi;
             if (wi === 6) {
               crit++;
-              if (vals[i] < cfg.limit) fail++;
+              if (vals[i] < cfg.limit)
+                fail++;
             }
           }
           const fl = swap ? R : L, fr = swap ? L : R;
@@ -7350,22 +7548,26 @@ var CM = (() => {
           tw += w[48] + w[49];
           if (w[48] === 6) {
             crit++;
-            if (fl < cfg.limit) fail++;
+            if (fl < cfg.limit)
+              fail++;
           }
           if (w[49] === 6) {
             crit++;
-            if (fr < cfg.limit) fail++;
+            if (fr < cfg.limit)
+              fail++;
           }
           let v = tw ? sum / tw * 0.05 : 0;
-          if (crit) v *= ((crit - fail) / crit + 1) * 0.5;
+          if (crit)
+            v *= ((crit - fail) / crit + 1) * 0.5;
           ratings.push(Math.floor(v * 1e4 + 0.5) / 100);
         }
         const eligible = eligibleRoles(p);
         let best = -1, bestValue2 = 0;
-        for (let r = 0; r < ROLES.length; r++) if (eligible[r] && (best < 0 || ratings[r] > bestValue2)) {
-          best = r;
-          bestValue2 = ratings[r];
-        }
+        for (let r = 0; r < ROLES.length; r++)
+          if (eligible[r] && (best < 0 || ratings[r] > bestValue2)) {
+            best = r;
+            bestValue2 = ratings[r];
+          }
         p._rr = { ratings, eligible, best, bestValue: bestValue2 };
         p._rrv = version;
         return p._rr;
@@ -7384,149 +7586,9 @@ var CM = (() => {
     }
   });
 
-  // src/core/inmatch.js
-  var require_inmatch = __commonJS({
-    "src/core/inmatch.js"(exports, module) {
-      "use strict";
-      var { RELATIVE } = require_format();
-      var bonus = (on, v, threshold, power) => on && v > threshold ? threshold + Math.pow(v - threshold, power) : v;
-      var DEPENDENT = [
-        "Anticipation",
-        "Crossing",
-        "Decisions",
-        "Dribbling",
-        "Finishing",
-        "Handling",
-        "Heading",
-        "LongShots",
-        "Marking",
-        "Movement",
-        "OneOnOnes",
-        "Passing",
-        "Penalties",
-        "Positioning",
-        "Reflexes",
-        "Tackling",
-        "ThrowIns",
-        "Vision"
-      ];
-      var LABELS = {
-        Acceleration: "Acceleration",
-        Aggression: "Aggression",
-        Agility: "Agility",
-        Anticipation: "Anticipation",
-        Balance: "Balance",
-        Bravery: "Bravery",
-        Corners: "Corners",
-        Crossing: "Crossing",
-        Decisions: "Decisions",
-        Dribbling: "Dribbling",
-        Finishing: "Finishing",
-        FreeKicks: "Set Pieces",
-        Handling: "Handling",
-        Heading: "Heading",
-        LongShots: "Long Shots",
-        Marking: "Marking",
-        Movement: "Off The Ball",
-        OneOnOnes: "One On Ones",
-        PlayerPace: "Pace",
-        Passing: "Passing",
-        Penalties: "Penalties",
-        Positioning: "Positioning",
-        Reflexes: "Reflexes",
-        Stamina: "Stamina",
-        Strength: "Strength",
-        Tackling: "Tackling",
-        ThrowIns: "Throw Ins",
-        Vision: "Creativity"
-      };
-      function dependent(f, raw, ca, ctx = {}) {
-        const a = Math.trunc(ca / 2) + 80;
-        const hi = a > 150;
-        let r = raw;
-        if (f === "Movement") {
-          if (ctx.age > 36) r = raw * 0.75;
-          else if (ctx.defensiveMidfielder === 20) r = raw * 0.85;
-        } else if (f === "Vision" && raw > 10) {
-          if (ca < 80) r = 10 + (raw - 10) * 0.75;
-          else if (ca < 125) r = 10 + (raw - 10) * 0.85;
-        }
-        let v = (2 * r + a) * 0.1;
-        switch (f) {
-          case "Anticipation":
-            v = Math.max(0, v + 0.23) / 2 + 5;
-            break;
-          case "Crossing":
-          case "Finishing":
-            v = bonus(hi, v, 16, 1.25);
-            break;
-          case "Heading":
-            v = bonus(hi, v, 18, 1.2);
-            break;
-          case "Marking":
-          case "Positioning":
-            v = bonus(hi, v, 16, 1.2);
-            break;
-          case "Movement":
-            v = (v + 0.13) * 0.65 + 7;
-            break;
-          case "Passing":
-            v = bonus(hi, v, 18, 1.25);
-            break;
-          case "Vision":
-            v = bonus(hi, v, 17, 1.2);
-            break;
-          default:
-            break;
-        }
-        return Math.max(0, v);
-      }
-      function independent(f, shown) {
-        let v = shown;
-        switch (f) {
-          case "Acceleration":
-          case "PlayerPace":
-            v = bonus(true, shown * 2 / 3 + 0.2, 12, 1.25);
-            break;
-          case "Agility":
-          case "Balance":
-          case "Bravery":
-          case "Corners":
-          case "Strength":
-            v = shown * 0.5 + 0.2;
-            break;
-          case "Aggression":
-            v = shown * 0.5;
-            break;
-          case "FreeKicks":
-            v = shown * 0.57 + 0.2;
-            break;
-          case "Stamina":
-            v = shown * 0.65 + 7.25;
-            break;
-          default:
-            break;
-        }
-        return Math.max(0, v);
-      }
-      var FIELDS = Object.keys(LABELS);
-      var isDependent = new Set(DEPENDENT);
-      function value(p, f, age) {
-        if (isDependent.has(f)) {
-          if (!p.raw) return null;
-          const i = RELATIVE.indexOf(f);
-          return dependent(f, p.raw[i], p.CurrentAbility, { age, defensiveMidfielder: p.DefensiveMidfielder });
-        }
-        return independent(f, p[f]);
-      }
-      var fmt = (v) => v === null || v === void 0 ? "-" : v.toFixed(1);
-      module.exports = { FIELDS, LABELS, DEPENDENT, dependent, independent, value, fmt };
-    }
-  });
-
-  // src/core/columnDefs.js
+  // lib/cm0102-core/dist/src/scout/columnDefs.js
   var require_columnDefs = __commonJS({
-    "src/core/columnDefs.js"(exports, module) {
+    "lib/cm0102-core/dist/src/scout/columnDefs.js"(exports, module) {
       "use strict";
       module.exports = [["Ability", 0, 60], ["Acceleration", 0, 75], ["Adaptability", 0, 69], ["Age", 0, 40], ["Aggression", 0, 68], ["Agility", 0, 45], ["Ambition", 0, 55], ["Anticipation", 0, 70], ["Balance", 0, 55], ["Bravery", 0, 55], ["Caps", 0, 40], ["Club", 1, 110], ["Club Rep", 0, 65], ["Consistency", 0, 70], ["Contract Exp", 2, 77], ["Contract Type", 1, 100], ["Corners", 0, 55], ["Creativity", 0, 60], ["Crossing", 0, 55], ["Current Rep", 0, 70], ["Date Of Birth", 2, 78], ["Decisions", 0, 65], ["Determination", 0, 80], ["Dirtiness", 0, 55], ["Dribbling", 0, 58], ["Finishing", 0, 60], ["Flair", 0, 40], ["Handling", 0, 58], ["Heading", 0, 60], ["Home Rep", 0, 70], ["Imp Matches", 0, 75], ["Influence", 0, 60], ["Injury Prone", 0, 72], ["Int Goals", 0, 60], ["Jumping", 0, 55], ["Left Foot", 0, 58], ["Long Shots", 0, 70], ["Loyality", 0, 60], ["Manager Job Rel", 0, 95], ["Marking", 0, 60], ["Min Fee Rel", 0, 75], ["Name", 1, 120], ["Nat Fitness", 0, 70], ["Nation", 1, 100], ["Non Play Rel", 0, 77], ["Non Promotion Rel", 0, 105], ["Off The Ball", 0, 70], ["One On Ones", 0, 80], ["Pace", 0, 45], ["Passing", 0, 55], ["Penalties", 0, 60], ["Position", 1, 65], ["Positioning", 0, 70], ["Pot Ability", 0, 62], ["Pressure", 0, 58], ["Professionalism", 0, 90], ["Reflexes", 0, 55], ["Relegation Rel", 0, 85], ["Right Foot", 0, 67], ["Scout Rating", 3, 80], ["Set Pieces", 0, 70], ["Sportsmanship", 0, 85], ["Squad Status", 1, 100], ["Stamina", 0, 55], ["Strength", 0, 55], ["Tackling", 0, 55], ["Teamwork", 0, 65], ["Technique", 0, 65], ["Temperament", 0, 80], ["Throw Ins", 0, 60], ["Transfer Status", 1, 100], ["Value", 0, 65], ["Versatility", 0, 60], ["Wage", 0, 65], ["Work Rate", 0, 70], ["World Rep", 0, 70]];
     }
@@ -7733,9 +7795,9 @@ var CM = (() => {
     }
   });
 
-  // src/core/search.js
+  // lib/cm0102-core/dist/src/scout/search.js
   var require_search = __commonJS({
-    "src/core/search.js"(exports, module) {
+    "lib/cm0102-core/dist/src/scout/search.js"(exports, module) {
       "use strict";
       var F = require_cmfunctions();
       var S = require_scout();
@@ -7809,7 +7871,8 @@ var CM = (() => {
       ];
       function defaultCriteria() {
         const attrs = {};
-        for (const a of ATTRIBUTES) attrs[a[0]] = [0, 20];
+        for (const a of ATTRIBUTES)
+          attrs[a[0]] = [0, 20];
         return {
           name: "",
           age: [0, 0],
@@ -7890,7 +7953,8 @@ var CM = (() => {
           const n = nations[c.nation];
           preds.push((s) => s.Nation === n || s.SecondNation === n);
         }
-        if (c.euNational) preds.push((s) => s.Nation && s.Nation.GroupMembership === 2 || s.SecondNation && s.SecondNation.GroupMembership === 2);
+        if (c.euNational)
+          preds.push((s) => s.Nation && s.Nation.GroupMembership === 2 || s.SecondNation && s.SecondNation.GroupMembership === 2);
         if (c.based > -1) {
           const n = nations[c.based];
           preds.push((s) => s.ClubJob === null ? s.Nation === n || s.SecondNation === n : s.ClubJob.Nation === n);
@@ -7899,12 +7963,15 @@ var CM = (() => {
           const d = divisions[c.division];
           preds.push((s) => s.ClubJob !== null && s.ClubJob.Division === d);
         }
-        for (const [k, field] of Object.entries(POS_FIELDS)) if (c.pos[k]) preds.push((s) => s.Player[field] >= 15);
+        for (const [k, field] of Object.entries(POS_FIELDS))
+          if (c.pos[k])
+            preds.push((s) => s.Player[field] >= 15);
         const range = (arr, defMin, defMax, get) => {
-          if (arr[0] > defMin || arr[1] < defMax) preds.push((s) => {
-            const v = get(s);
-            return v >= arr[0] && v <= arr[1];
-          });
+          if (arr[0] > defMin || arr[1] < defMax)
+            preds.push((s) => {
+              const v = get(s);
+              return v >= arr[0] && v <= arr[1];
+            });
         };
         range(c.ability, 0, 200, (s) => s.Player.CurrentAbility);
         range(c.potential, 0, 200, (s) => s.Player.PotentialAbility);
@@ -7924,27 +7991,35 @@ var CM = (() => {
             case 1:
               preds.push((s) => {
                 const k = s.Contract;
-                if (!k) return false;
-                if (k.ContractExpires.year > gd.year) return false;
+                if (!k)
+                  return false;
+                if (k.ContractExpires.year > gd.year)
+                  return false;
                 return !(k.ContractExpires.year === gd.year && k.ContractExpires.day > gd.day);
               });
               break;
             case 2:
               preds.push((s) => {
                 const k = s.Contract;
-                if (!k) return false;
-                if (k.ContractExpires.year > gd.year + 1) return false;
+                if (!k)
+                  return false;
+                if (k.ContractExpires.year > gd.year + 1)
+                  return false;
                 return !(k.ContractExpires.year === gd.year + 1 && k.ContractExpires.day > gd.day);
               });
               break;
             case 3:
               preds.push((s) => {
                 const k = s.Contract;
-                if (!k) return false;
-                if (k.DateStarted.year < 2001) return false;
-                if (k.DateStarted.year === 2001 && k.DateStarted.day < 244) return false;
+                if (!k)
+                  return false;
+                if (k.DateStarted.year < 2001)
+                  return false;
+                if (k.DateStarted.year === 2001 && k.DateStarted.day < 244)
+                  return false;
                 const years = F.cmAge(k.DateStarted, s.DateOfBirth) >= 28 ? 2 : 3;
-                if (k.DateStarted.year + years > gd.year) return false;
+                if (k.DateStarted.year + years > gd.year)
+                  return false;
                 return !(k.DateStarted.year + years === gd.year && k.DateStarted.day > gd.day);
               });
               break;
@@ -7952,22 +8027,28 @@ var CM = (() => {
               break;
           }
         }
-        if (c.bosman) preds.push((s) => s.Contract !== null && s.Contract.LeavingOnBosman);
-        if (c.notTransferArranged) preds.push((s) => s.Contract !== null && s.Contract.TransferArrangedFor === null);
+        if (c.bosman)
+          preds.push((s) => s.Contract !== null && s.Contract.LeavingOnBosman);
+        if (c.notTransferArranged)
+          preds.push((s) => s.Contract !== null && s.Contract.TransferArrangedFor === null);
         const clause = (opt, field) => {
-          if (!opt.on) return;
+          if (!opt.on)
+            return;
           preds.push((s) => s.Contract !== null && (opt.active ? s.Contract[field] === 2 : s.Contract[field] >= 1));
         };
         clause(c.nonPromotion, "NonPromotionRC");
         clause(c.relegation, "RelegationRC");
         clause(c.nonPlaying, "NonPlayingRC");
-        if (c.minimumFee) preds.push((s) => s.Contract !== null && s.Contract.MinimumFeeRC >= 1);
+        if (c.minimumFee)
+          preds.push((s) => s.Contract !== null && s.Contract.MinimumFeeRC >= 1);
         if (c.releaseFee[0] > 0 || c.releaseFee[1] > 0) {
           const [mn, mx] = [c.releaseFee[0], upper(c.releaseFee[1])];
           preds.push((s) => s.Contract !== null && s.Contract.ReleaseFee >= mn && s.Contract.ReleaseFee <= mx);
         }
-        if (c.transferStatus > -1) preds.push((s) => s.Contract !== null && F.transferStatusIndex(s.Contract.TransferStatus) === c.transferStatus);
-        if (c.squadStatus > -1) preds.push((s) => s.Contract !== null && F.squadStatusIndex(s.Contract.SquadStatus) === c.squadStatus);
+        if (c.transferStatus > -1)
+          preds.push((s) => s.Contract !== null && F.transferStatusIndex(s.Contract.TransferStatus) === c.transferStatus);
+        if (c.squadStatus > -1)
+          preds.push((s) => s.Contract !== null && F.squadStatusIndex(s.Contract.SquadStatus) === c.squadStatus);
         if (c.contractType > -1) {
           const allowed = [
             [129, 193],
@@ -7991,31 +8072,39 @@ var CM = (() => {
         }
         for (const [key, , rec, field] of ATTRIBUTES) {
           const [mn, mx] = c.attrs[key];
-          if (mn > 0 || mx < 20) preds.push(rec === "p" ? (s) => s.Player[field] >= mn && s.Player[field] <= mx : (s) => s[field] >= mn && s[field] <= mx);
+          if (mn > 0 || mx < 20)
+            preds.push(rec === "p" ? (s) => s.Player[field] >= mn && s.Player[field] <= mx : (s) => s[field] >= mn && s[field] <= mx);
         }
         return preds;
       }
       async function searchPlayers(db, criteria, { onStatus, onProgress, yieldUI } = {}) {
         const preds = buildPredicates(criteria, db);
         const tick = () => new Promise((r) => setTimeout(r, 0));
-        if (onStatus) onStatus("Checking Players");
+        if (onStatus)
+          onStatus("Checking Players");
         const out = [];
         const total = db.staff.length;
         for (let i = 0; i < total; i++) {
           const s = db.staff[i];
-          if (s.Player === null) continue;
+          if (s.Player === null)
+            continue;
           let ok = true;
-          for (let p = 0; p < preds.length; p++) if (!preds[p](s)) {
-            ok = false;
-            break;
-          }
-          if (ok) out.push(s);
+          for (let p = 0; p < preds.length; p++)
+            if (!preds[p](s)) {
+              ok = false;
+              break;
+            }
+          if (ok)
+            out.push(s);
           if (i % 4e3 === 0) {
-            if (onProgress) onProgress(Math.trunc((i + 1) / total * 100));
-            if (yieldUI) await tick();
+            if (onProgress)
+              onProgress(Math.trunc((i + 1) / total * 100));
+            if (yieldUI)
+              await tick();
           }
         }
-        if (onProgress) onProgress(100);
+        if (onProgress)
+          onProgress(100);
         return out;
       }
       module.exports = {
@@ -8031,9 +8120,9 @@ var CM = (() => {
     }
   });
 
-  // src/core/plsTrailer.js
+  // lib/cm0102-core/dist/src/scout/plsTrailer.js
   var require_plsTrailer = __commonJS({
-    "src/core/plsTrailer.js"(exports, module) {
+    "lib/cm0102-core/dist/src/scout/plsTrailer.js"(exports, module) {
       "use strict";
       module.exports = {
         END: "8100141484a8aa4410000000000000000000800000000000ffffffffff01ffffffffff0005010101010101010101010101010101010101010101010101010101010101011414141414141414141414141414141414141414141414141414141414141400000101010101010101010101011414141414141414141414140000000000000000000000000000000000000000000000000000000000000000000000008100000004000000ffff00000000010001fffffffff2fffff2",
@@ -8042,9 +8131,9 @@ var CM = (() => {
     }
   });
 
-  // src/core/pls.js
+  // lib/cm0102-core/dist/src/scout/pls.js
   var require_pls = __commonJS({
-    "src/core/pls.js"(exports, module) {
+    "lib/cm0102-core/dist/src/scout/pls.js"(exports, module) {
       "use strict";
       var HEADER_SIZE = 371;
       var RECORD_SIZE = 45;
@@ -8082,12 +8171,17 @@ var CM = (() => {
         return out;
       }
       function applyFix(input, { keepFlag = false } = {}) {
-        if (input.length < FIXED_OVERHEAD) throw new Error("File too small");
-        for (let i = 0; i < 4; i++) if (input[i] !== SIGNATURE[i]) throw new Error("Not a CM scout list (wrong signature)");
+        if (input.length < FIXED_OVERHEAD)
+          throw new Error("File too small");
+        for (let i = 0; i < 4; i++)
+          if (input[i] !== SIGNATURE[i])
+            throw new Error("Not a CM scout list (wrong signature)");
         const dvIn = new DataView(input.buffer, input.byteOffset, input.byteLength);
         const count = dvIn.getUint32(COUNT_OFFSET, true);
-        if (count >= 2147483648) throw new Error("Invalid player count");
-        if (input.length !== count * RECORD_SIZE + FIXED_OVERHEAD) throw new Error("Unexpected file size");
+        if (count >= 2147483648)
+          throw new Error("Invalid player count");
+        if (input.length !== count * RECORD_SIZE + FIXED_OVERHEAD)
+          throw new Error("Unexpected file size");
         const out = Uint8Array.from(input);
         out[4] = 1;
         out[5] = 1;
@@ -8154,27 +8248,31 @@ var CM = (() => {
     }
   });
 
-  // src/core/writers.js
+  // lib/cm0102-core/dist/src/scout/writers.js
   var require_writers = __commonJS({
-    "src/core/writers.js"(exports, module) {
+    "lib/cm0102-core/dist/src/scout/writers.js"(exports, module) {
       "use strict";
       function writeCsv(players, columns, getText) {
         const lines = [columns.map((c) => c.caption).join(";")];
-        for (const s of players) lines.push(columns.map((c) => getText(c.id, s)).join(";"));
+        for (const s of players)
+          lines.push(columns.map((c) => getText(c.id, s)).join(";"));
         return lines.join("\r\n") + "\r\n";
       }
       function writeTxt(players, columns, getText) {
         const rows = players.map((s) => columns.map((c) => getText(c.id, s)));
         const sizes = columns.map((c, i) => {
           let m = c.caption.length;
-          for (const r of rows) if (r[i].length > m) m = r[i].length;
+          for (const r of rows)
+            if (r[i].length > m)
+              m = r[i].length;
           return m + 1;
         });
         const cell = (i, text) => (i === 0 ? "" : "| ") + text + " ".repeat(sizes[i] - text.length);
         const out = ["***This list was automatically written by CM Scout***", ""];
         out.push(columns.map((c, i) => cell(i, c.caption)).join("") + "|");
         out.push(sizes.map((sz, i) => (i === 0 ? "" : "| ") + " ".repeat(sz)).join("") + "|");
-        for (const r of rows) out.push(r.map((t, i) => cell(i, t)).join("") + "|");
+        for (const r of rows)
+          out.push(r.map((t, i) => cell(i, t)).join("") + "|");
         return out.join("\r\n") + "\r\n";
       }
       module.exports = { writeCsv, writeTxt };

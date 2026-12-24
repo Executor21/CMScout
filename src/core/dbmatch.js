@@ -8,7 +8,7 @@
  * day of the year), and only an age for the generated ones (the game makes the date at the new game).
  */
 'use strict';
-const F = require('./cmfunctions');
+const F = require('../../lib/cm0102-core/dist/src/scout/cmfunctions');
 
 const norm = (s) => (s ? s.Name.toLowerCase() : '');
 const key = (s) => `${norm(s.FirstName)}|${norm(s.SecondName)}|${norm(s.CommonName)}`;

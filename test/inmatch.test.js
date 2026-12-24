@@ -4,7 +4,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('fs'), path = require('path');
-const IM = require('../src/core/inmatch');
+const IM = require('../lib/cm0102-core/dist/src/scout/inmatch');
 const F = require('../src/core/format');
 const { columns: C } = require('../src/core');
 const near = (a, b) => assert.ok(Math.abs(a - b) < 1e-9, `${a} != ${b}`);
