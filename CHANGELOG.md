@@ -1,5 +1,8 @@
 # Changelog — CM Scout
 
+## 4.6
+- No change for users: built on cm0102-core 1.3 (shared library; the code this app uses from it is unchanged). Checked: every cell of every column and every saved byte are the same as in 4.5.
+
 ## 4.5
 - **Shared library.** The scouting code that CM Scout and CM3 Series Suite carried twice (columns, weights, role ratings, search, .pls files, in-match values, Delphi-style functions, writers) now lives once in cm0102-core 1.1 (`lib/cm0102-core/dist/src/scout`). No change for you: the same columns, ratings and files as 4.4 (checked on a save and on a database, every cell of every column identical). Rounded version number (4.5).
 
