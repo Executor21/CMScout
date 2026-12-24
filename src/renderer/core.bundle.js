@@ -148,15 +148,108 @@ var CM = (() => {
           throw new errors_1.CMError("schema.json: byte order is not little endian", "schema_bad");
         return s;
       }
+      var STAFF_OVERLAY = [
+        { name: "year_of_birth", offset: 24, type: "s16" },
+        // schema.json calls it "age": it holds the YEAR of birth in a database (0 or 1900 = generated person)
+        { name: "caps", offset: 34, type: "u8" },
+        { name: "goals", offset: 35, type: "u8" }
+      ];
+      var OVERLAYS = {
+        staff: [...STAFF_OVERLAY, { name: "squad_type", offset: 94, type: "u8" }, { name: "class", offset: 95, type: "u8" }, { name: "valuation", offset: 96, type: "u8" }],
+        staff_file: STAFF_OVERLAY,
+        player: [{ name: "squad_number", offset: 4, type: "s8" }],
+        non_player: [
+          { name: "attacking", offset: 14, type: "u8" },
+          { name: "business", offset: 15, type: "u8" },
+          { name: "coaching", offset: 16, type: "u8" },
+          { name: "coaching_gks", offset: 17, type: "u8" },
+          { name: "coaching_technique", offset: 18, type: "u8" },
+          { name: "directness", offset: 19, type: "u8" },
+          { name: "discipline", offset: 20, type: "u8" },
+          { name: "free_roles", offset: 21, type: "u8" },
+          { name: "interference", offset: 22, type: "u8" },
+          { name: "judgement", offset: 23, type: "u8" },
+          { name: "judging_potential", offset: 24, type: "u8" },
+          { name: "man_handling", offset: 25, type: "u8" },
+          { name: "marking_np", offset: 26, type: "u8" },
+          { name: "motivating", offset: 27, type: "u8" },
+          { name: "offside", offset: 28, type: "u8" },
+          { name: "patience", offset: 29, type: "u8" },
+          { name: "physiotherapy", offset: 30, type: "u8" },
+          { name: "pressing", offset: 31, type: "u8" },
+          { name: "resources", offset: 32, type: "u8" },
+          { name: "tactics", offset: 33, type: "u8" },
+          { name: "youngsters", offset: 34, type: "u8" },
+          { name: "formation_preferred", offset: 67, type: "s8" }
+        ],
+        club: [
+          { name: "last_position", offset: 95, type: "s8" },
+          { name: "professional_status", offset: 100, type: "s8" },
+          { name: "cash", offset: 101, type: "s32" },
+          { name: "attendance", offset: 115, type: "s32" },
+          { name: "min_attendance", offset: 119, type: "s32" },
+          { name: "max_attendance", offset: 123, type: "s32" },
+          { name: "training", offset: 127, type: "s8" },
+          { name: "plc", offset: 130, type: "s8" }
+        ]
+      };
+      var TYPE_SIZE = { s8: 1, u8: 1, s16: 2, u16: 2, s32: 4, u32: 4 };
+      function applyOverlay(layout, rname) {
+        const list = OVERLAYS[rname];
+        if (!list)
+          return layout;
+        const fields = layout.fields.slice();
+        const byName = new Map(layout.byName);
+        for (const o of list) {
+          const size = o.size ?? TYPE_SIZE[o.type];
+          const end = o.offset + size * (o.count ?? 1);
+          const over = fields.filter((f) => f.offset < end && f.offset + f.size * f.count > o.offset);
+          if (!over.length)
+            continue;
+          const lo = Math.min(...over.map((f) => f.offset)), hi = Math.max(...over.map((f) => f.offset + f.size * f.count));
+          const nf = { name: o.name, offset: o.offset, type: o.type, size, count: o.count ?? 1 };
+          if (lo < o.offset || hi > end) {
+            const f0 = over[0];
+            if (over.length !== 1 || f0.count === 1 || f0.size !== size)
+              continue;
+          }
+          const at = fields.indexOf(over[0]);
+          const sameByte = over.length === 1 && over[0].offset === o.offset && over[0].size * over[0].count === size * (o.count ?? 1);
+          const keep = !sameByte && over.length === 1 && over[0].count > 1;
+          if (keep) {
+            const a = over[0];
+            const idx = (o.offset - a.offset) / a.size;
+            const pieces = [];
+            if (idx > 0)
+              pieces.push({ ...a, name: a.name + "_a" + idx, count: idx });
+            pieces.push(nf);
+            if (idx + 1 < a.count)
+              pieces.push({ ...a, name: a.name + "_b" + idx, offset: o.offset + size, count: a.count - idx - 1 });
+            fields.splice(at, 1, ...pieces);
+            for (const q of pieces)
+              byName.set(q.name, q);
+            byName.set(a.name, a);
+          } else {
+            fields.splice(at, over.length, nf);
+          }
+          for (const f of over)
+            if (!byName.has(f.name) || byName.get(f.name) !== f)
+              byName.set(f.name, f);
+          byName.set(o.name, nf);
+        }
+        fields.sort((a, b) => a.offset - b.offset);
+        return { ...layout, fields, byName };
+      }
       var layoutCache = /* @__PURE__ */ new WeakMap();
       function recordLayout(schema, name, opts = {}) {
         const named = opts.named !== false;
+        const dbNames = named && opts.dbNames === true;
         let cache = layoutCache.get(schema);
         if (!cache) {
           cache = /* @__PURE__ */ new Map();
           layoutCache.set(schema, cache);
         }
-        const ck = named ? name : name + "\0base";
+        const ck = (named ? name : name + "\0base") + (dbNames ? "\0db" : "");
         const hit = cache.get(ck);
         if (hit)
           return hit;
@@ -185,6 +278,8 @@ var CM = (() => {
             layout = { name, size: n.size, fields: n.fields, byName, namedAs: list[list.length - 1] };
           }
         }
+        if (dbNames)
+          layout = applyOverlay(layout, name);
         cache.set(ck, layout);
         return layout;
       }
@@ -797,7 +892,8 @@ var CM = (() => {
           if (def.ratings) {
             const rel = new Set(def.ratings.fields.map((f) => f.name));
             const fields = L.fields.map((f) => rel.has(f.name) ? { ...f, type: def.ratings.type } : f);
-            L = { ...L, name: L.name, fields, byName: new Map(fields.map((f) => [f.name, f])) };
+            const byField = new Map(L.fields.map((f, i) => [f, fields[i]]));
+            L = { ...L, name: L.name, fields, byName: new Map([...L.byName].map(([n, f]) => [n, byField.get(f) ?? f])) };
           }
           const parts = def.parts.map((pn) => {
             if (!this.container.has(pn))
@@ -878,6 +974,7 @@ var CM = (() => {
       exports.Database = void 0;
       var errors_1 = require_errors();
       var schema_1 = require_schema();
+      var DB = { dbNames: true };
       var table_1 = require_table();
       var text_1 = require_text();
       var HEADER = 8;
@@ -955,13 +1052,13 @@ var CM = (() => {
           const info = this.tableIdInfo(e.tableId);
           if (!info)
             throw new errors_1.CMError(`index.dat: table id ${e.tableId} is not in schema.json`, "db_table");
-          let L = (0, schema_1.recordLayout)(this.schema, info.record);
+          let L = (0, schema_1.recordLayout)(this.schema, info.record, DB);
           const formats = this.schema.database_formats;
           const alt = formats?.find((x) => x.table_id === e.tableId && x.format === e.format);
           if (alt && !info.formats.includes(e.format))
-            L = (0, schema_1.recordLayout)(this.schema, alt.record);
+            L = (0, schema_1.recordLayout)(this.schema, alt.record, DB);
           else if (info.table === "staff") {
-            const save = (0, schema_1.recordLayout)(this.schema, this.schema.tables.staff.save.record);
+            const save = (0, schema_1.recordLayout)(this.schema, this.schema.tables.staff.save.record, DB);
             const end = this.nextOffset(e);
             if (e.count > 0 && end !== null && e.offset + e.count * save.size === end && e.offset + e.count * L.size !== end)
               L = save;
@@ -975,7 +1072,7 @@ var CM = (() => {
           const e = this.entries.find((x) => x.tableId === 6);
           if (!e)
             return null;
-          return this.entryLayout(e).size === (0, schema_1.recordLayout)(this.schema, "staff_file").size ? "file" : "save";
+          return this.entryLayout(e).size === (0, schema_1.recordLayout)(this.schema, "staff_file", DB).size ? "file" : "save";
         }
         /** the offset of the next table in the same file, or its size */
         nextOffset(e) {
