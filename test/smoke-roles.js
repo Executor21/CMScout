@@ -6,7 +6,7 @@ app.whenReady().then(async () => {
   const win = new BrowserWindow({ width: 1100, height: 760, show: true, webPreferences: { preload: path.join(__dirname, '..', 'preload.js'), sandbox: true } });
   win.webContents.on('console-message', (_e, lvl, msg) => console.log('[renderer]', msg));
   ipcMain.handle('settings:get', () => ({}));
-  ipcMain.handle('settings:set', (_e, p) => p); ipcMain.handle('message', () => true); ipcMain.handle('state', () => {});
+  ipcMain.handle('settings:set', (_e, p) => p); ipcMain.handle('message', () => true); ipcMain.handle('state', () => {}); ipcMain.handle('theme', () => {}); ipcMain.handle('lang', () => {});
   await win.loadFile(path.join(__dirname, '..', 'src', 'renderer', 'index.html'));
   const b64 = fs.readFileSync(process.env.SAV || '/tmp/test.sav').toString('base64');
   const js = (s) => win.webContents.executeJavaScript(s);

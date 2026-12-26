@@ -11,7 +11,7 @@ app.whenReady().then(async () => {
     win.webContents.on('console-message', (_e, lvl, msg) => { if (lvl > 1) console.log('[renderer]', msg); });
     let saved = {}, st = {};
     ipcMain.handle('settings:get', () => saved); ipcMain.handle('settings:set', (_e, p) => { saved = { ...saved, ...p }; return saved; });
-    ipcMain.handle('state', (_e, s) => { st = s; }); ipcMain.handle('theme', () => {}); ipcMain.handle('app:info', () => ({ version: '4.9.0' }));
+    ipcMain.handle('state', (_e, s) => { st = s; }); ipcMain.handle('theme', () => {}); ipcMain.handle('lang', () => {}); ipcMain.handle('app:info', () => ({ version: '4.9.0' }));
     ipcMain.handle('open-database', () => readDatabaseFolder(process.env.DB));
     await win.loadFile(path.join(__dirname, '..', 'src', 'renderer', 'index.html'));
     const js = (s) => win.webContents.executeJavaScript(s);

@@ -9,7 +9,7 @@
   "scripts": {
     "bundle": "esbuild src/core/index.js --bundle --format=iife --global-name=CM --outfile=src/renderer/core.bundle.js",
     "start": "npm run bundle && electron .",
-    "test": "node --test test/core.test.js test/rolerating.test.js test/attributes.test.js test/database.test.js test/inmatch.test.js test/compare.test.js",
+    "test": "node --test test/core.test.js test/rolerating.test.js test/attributes.test.js test/database.test.js test/inmatch.test.js test/compare.test.js test/i18n.test.js",
     "dist": "npm run bundle && electron-builder --win portable --x64",
     "dist:dir": "npm run bundle && electron-builder --win dir",
     "dist32": "npm run bundle && electron-builder --win portable --ia32",

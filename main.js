@@ -3,9 +3,13 @@ const { app, BrowserWindow, Menu, dialog, ipcMain, shell } = require('electron')
 const path = require('path');
 const fs = require('fs');
 const { readDatabaseFolder } = require('./dbfolder');
+const EL = require('./src/renderer/lang_el.js');
 
 let win = null;
 let theme = 'light';
+let lang = 'en';
+let menuState = {};
+const T = (s) => (lang === 'el' && EL.text[s]) || s;
 const BG = { light: '#ffffff', dark: '#121826' };
 const settingsFile = () => path.join(app.getPath('userData'), 'settings.json');
 
@@ -20,37 +24,44 @@ const send = (action) => { if (win && !win.isDestroyed()) win.webContents.send('
 
 function buildMenu() {
   const template = [
-    { label: '&File', submenu: [
-      { id: 'open', label: '&Open Saved Game…', accelerator: 'CmdOrCtrl+O', click: () => send('open') },
-      { id: 'opendb', label: 'Open &Database Folder…', accelerator: 'CmdOrCtrl+D', click: () => send('openDatabase') },
-      { id: 'save', label: '&Save…', accelerator: 'CmdOrCtrl+S', enabled: false, click: () => send('save') },
+    { label: T('&File'), submenu: [
+      { id: 'open', label: T('&Open Saved Game…'), accelerator: 'CmdOrCtrl+O', click: () => send('open') },
+      { id: 'opendb', label: T('Open &Database Folder…'), accelerator: 'CmdOrCtrl+D', click: () => send('openDatabase') },
+      { id: 'save', label: T('&Save…'), accelerator: 'CmdOrCtrl+S', enabled: false, click: () => send('save') },
       { type: 'separator' },
-      { label: 'E&xit', click: () => app.quit() },
+      { label: T('E&xit'), click: () => app.quit() },
     ] },
-    { label: '&Options', submenu: [
-      { id: 'prefs', label: '&Preferences…', click: () => send('preferences') },
-      { id: 'roles', label: '&Role Rating Settings…', click: () => send('roleSettings') },
+    { label: T('&Options'), submenu: [
+      { id: 'prefs', label: T('&Preferences…'), click: () => send('preferences') },
+      { id: 'roles', label: T('&Role Rating Settings…'), click: () => send('roleSettings') },
       { type: 'separator' },
-      { id: 'themeLight', label: '&Light Theme', type: 'radio', checked: theme === 'light', click: () => send('themeLight') },
-      { id: 'themeDark', label: '&Dark Theme', type: 'radio', checked: theme === 'dark', click: () => send('themeDark') },
-    ] },
-    { label: '&Search', submenu: [
-      { id: 'psearch', label: '&Player Search…', accelerator: 'CmdOrCtrl+F', enabled: false, click: () => send('playerSearch') },
-      { id: 'tsearch', label: '&Team Search…', accelerator: 'CmdOrCtrl+T', enabled: false, click: () => send('teamSearch') },
+      { id: 'themeLight', label: T('&Light Theme'), type: 'radio', checked: theme === 'light', click: () => send('themeLight') },
+      { id: 'themeDark', label: T('&Dark Theme'), type: 'radio', checked: theme === 'dark', click: () => send('themeDark') },
       { type: 'separator' },
-      { id: 'shortlist', label: '&Shortlist', accelerator: 'CmdOrCtrl+L', enabled: false, click: () => send('shortlist') },
-      { id: 'compare', label: '&Compare Ticked Players…', accelerator: 'CmdOrCtrl+K', enabled: false, click: () => send('compare') },
+      { label: T('&Language'), submenu: [
+        { id: 'langEn', label: 'English', type: 'radio', checked: lang === 'en', click: () => send('langEn') },
+        { id: 'langEl', label: 'Ελληνικά', type: 'radio', checked: lang === 'el', click: () => send('langEl') },
+      ] },
     ] },
-    { label: '&Help', submenu: [
-      { label: '&About CM Scout', click: () => send('about') },
+    { label: T('&Search'), submenu: [
+      { id: 'psearch', label: T('&Player Search…'), accelerator: 'CmdOrCtrl+F', enabled: false, click: () => send('playerSearch') },
+      { id: 'tsearch', label: T('&Team Search…'), accelerator: 'CmdOrCtrl+T', enabled: false, click: () => send('teamSearch') },
+      { type: 'separator' },
+      { id: 'shortlist', label: T('&Shortlist'), accelerator: 'CmdOrCtrl+L', enabled: false, click: () => send('shortlist') },
+      { id: 'compare', label: T('&Compare Ticked Players…'), accelerator: 'CmdOrCtrl+K', enabled: false, click: () => send('compare') },
+    ] },
+    { label: T('&Help'), submenu: [
+      { label: T('&About CM Scout'), click: () => send('about') },
     ] },
   ];
   Menu.setApplicationMenu(Menu.buildFromTemplate(template));
+  setMenuState(menuState);
 }
 
 function createWindow() {
   const s = readSettings();
   theme = s.theme === 'dark' ? 'dark' : 'light';
+  lang = s.lang === 'el' ? 'el' : 'en';
   const b = s.bounds || {};
   win = new BrowserWindow({
     width: b.width || 1110, height: b.height || 760, x: b.x, y: b.y, minWidth: 700, minHeight: 450,
@@ -83,17 +94,20 @@ ipcMain.handle('app:info', () => ({ version: app.getVersion() }));
 ipcMain.handle('settings:get', () => readSettings());
 ipcMain.handle('settings:set', (_e, patch) => { const cur = { ...readSettings(), ...patch }; writeSettings(cur); return cur; });
 
-ipcMain.handle('state', (_e, st) => {
+function setMenuState(st) {
+  menuState = st || {};
   const menu = Menu.getApplicationMenu();
   if (!menu) return;
   const set = (id, en) => { const it = menu.getMenuItemById(id); if (it) it.enabled = en; };
   set('save', !!st.hasResults); set('psearch', !!st.hasDb); set('tsearch', !!st.hasDb); set('shortlist', !!st.hasDb); set('compare', !!st.canCompare);
-});
+}
+ipcMain.handle('state', (_e, st) => setMenuState(st));
+ipcMain.handle('lang', (_e, l) => { const v = l === 'el' ? 'el' : 'en'; if (v !== lang) { lang = v; buildMenu(); } });
 
 ipcMain.handle('open-save', async (_e, initialDir) => {
   const r = await dialog.showOpenDialog(win, {
-    title: 'Open a Saved Game', defaultPath: initialDir || undefined, properties: ['openFile'],
-    filters: [{ name: 'CM 01/02 saved games (*.sav)', extensions: ['sav'] }, { name: 'All files (*.*)', extensions: ['*'] }],
+    title: T('Open a Saved Game'), defaultPath: initialDir || undefined, properties: ['openFile'],
+    filters: [{ name: T('CM 01/02 saved games (*.sav)'), extensions: ['sav'] }, { name: T('All files (*.*)'), extensions: ['*'] }],
   });
   if (r.canceled || !r.filePaths.length) return null;
   const file = r.filePaths[0];
@@ -108,7 +122,7 @@ ipcMain.handle('open-save', async (_e, initialDir) => {
 // its name, the season and the year its dates are for (ages as at a new game), and which game can play it.
 ipcMain.handle('open-database', async (_e, initialDir) => {
   const r = await dialog.showOpenDialog(win, {
-    title: 'Open a Database Folder (the folder with index.dat)', defaultPath: initialDir || undefined, properties: ['openDirectory'],
+    title: T('Open a Database Folder (the folder with index.dat)'), defaultPath: initialDir || undefined, properties: ['openDirectory'],
   });
   if (r.canceled || !r.filePaths.length) return null;
   const dir = r.filePaths[0];
@@ -118,9 +132,9 @@ ipcMain.handle('open-database', async (_e, initialDir) => {
 ipcMain.handle('save-dialog', async (_e, { dir, name }) => {
   const base = name || 'scoutlist.pls';
   const r = await dialog.showSaveDialog(win, {
-    title: 'Save a Scout List', defaultPath: dir ? path.join(dir, base) : base,
-    filters: [{ name: 'CM 01/02 scout list (*.pls)', extensions: ['pls'] }, { name: 'Comma separated values (*.csv)', extensions: ['csv'] },
-      { name: 'Text file (*.txt)', extensions: ['txt'] }],
+    title: T('Save a Scout List'), defaultPath: dir ? path.join(dir, base) : base,
+    filters: [{ name: T('CM 01/02 scout list (*.pls)'), extensions: ['pls'] }, { name: T('Comma separated values (*.csv)'), extensions: ['csv'] },
+      { name: T('Text file (*.txt)'), extensions: ['txt'] }],
   });
   return r.canceled ? null : r.filePath;
 });

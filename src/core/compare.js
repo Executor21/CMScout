@@ -1,7 +1,7 @@
 /*
  * Compare Players (CM Scout 4.9): 2 to 5 players side by side.
  *
- * groups(players, db) gives the lines of the window: [{ title, rows: [{ label, cells: [{ text, best, dim }] }] }],
+ * groups(players, db) gives the lines of the window: [{ title, rows: [{ label, cells: [{ text, best, dim }], data }] }],
  * one cell for each player, in the order of the players. `best` marks the best value of a line. A line has no best when
  *   - the line is not something to be good at (age, value, contract ...),
  *   - all the players have the same value,
@@ -58,7 +58,7 @@ function groups(players, db, o = {}) {
 
   const general = [
     text('Position', (s) => F.fullPosition(s.Player)),
-    text('Nation', col(C.NATION)),
+    { ...text('Nation', col(C.NATION)), data: true },   // data of the game: not a word to translate
     text('Age', (s) => `${F.cmAge(gd, s.DateOfBirth)} (${F.cmDateToString(s.DateOfBirth)})`),
     text('Caps / Goals', (s) => `${s.IntApps} / ${s.IntGoals}`),
   ];

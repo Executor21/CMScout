@@ -225,3 +225,9 @@ html[data-theme=dark] .cmpHost, html[data-theme=dark] .cmpHead { background:#121
 html[data-theme=dark] .cmpLabel, html[data-theme=dark] .cmpCell { border-bottom-color:#1f283c; }
 html[data-theme=dark] .cmpCell.best { color:#5ddc7a; }
 html[data-theme=dark] .cmpCell.dim { color:#6f7f9f; }
+.imNote { margin-top:8px; opacity:.75; }
+/* Greek words are longer */
+html[lang=el] .hcell { padding:2px 2px 0 4px; }
+html[lang=el] .hcell.right { padding:2px 4px 0 2px; }
+html[lang=el] .frow > label.lbl, html[lang=el] .attrGrid .frow label.lbl { width:136px; }
+html[lang=el] dialog.playerDlg { width:640px; }

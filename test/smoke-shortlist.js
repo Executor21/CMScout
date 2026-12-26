@@ -8,7 +8,7 @@ app.whenReady().then(async () => {
   win.webContents.on('console-message', (_e, _l, msg) => console.log('[renderer]', msg));
   ipcMain.handle('settings:get', () => settings);
   ipcMain.handle('settings:set', (_e, p) => (settings = { ...settings, ...p }));
-  ipcMain.handle('message', () => true); ipcMain.handle('state', () => {});
+  ipcMain.handle('message', () => true); ipcMain.handle('state', () => {}); ipcMain.handle('theme', () => {}); ipcMain.handle('lang', () => {});
   await win.loadFile(path.join(__dirname, '..', 'src', 'renderer', 'index.html'));
   const js = (s) => win.webContents.executeJavaScript(s);
   const wait = (ms) => new Promise((r) => setTimeout(r, ms));

@@ -2,6 +2,7 @@
 (() => {
   const { loadDatabase, dbmatch, inmatch: IM, columns: C, compare: CMP, search: S, cm, scout, roles, pls, writers, encodeWindows1252 } = window.CM;
   const api = window.api;
+  const tr = window.I18N.t;   // the page is translated by i18n.js; tr() is only for the cells of the list, which it leaves alone
   const ROW_H = 18;
   const TICK_W = 24;   // the column of tick boxes, always first
 
@@ -47,6 +48,9 @@
   function persistColumns() { api.setSettings({ columns: state.cols }); }
 
   function totalWidth() { return state.cols.reduce((a, c) => a + c.width, TICK_W); }
+  /** Text of a cell in the language of the program: only these columns hold words of the program, the rest is data of the game */
+  const WORDS = new Set([15, 62, 70, C.BEST_ROLE]);   // contract type, squad status, transfer status, best role
+  const cellText = (id, s, gd) => { const t = C.getText(id, s, gd); return WORDS.has(id) && t ? tr(t) : t; };
   const isRight = (id) => C.defs[id][1] !== 1;
 
   function renderHeader() {
@@ -124,7 +128,7 @@
     const gd = state.db.gameDate;
     switch (C.defs[col][1]) {
       case 0: return -C.getInt(col, s, gd);
-      case 1: return C.getText(col, s, gd).toLowerCase();
+      case 1: return cellText(col, s, gd).toLowerCase();
       case 2: { const d = col === 14 ? (s.ClubJob ? s.DateExpiresClub : { day: 0, year: 0 }) : s.DateOfBirth; return d.year * 400 + d.day; }
       case 3: return -scout.scoutRatingDbl(s);
       case 4: return -roles.bestValue(s);
@@ -173,7 +177,7 @@
       row.append(el('div', { class: 'tick' }, box));
       if (box.checked) row.classList.add('ticked');
       for (const c of state.cols) {
-        const cell = el('div', { class: 'cell' + (isRight(c.id) ? ' right' : '') }, C.getText(c.id, s, gd));
+        const cell = el('div', { class: 'cell' + (isRight(c.id) ? ' right' : '') }, cellText(c.id, s, gd));
         cell.style.width = c.width + 'px';
         row.append(cell);
       }
@@ -276,7 +280,8 @@
   }
   function clamp(v, min, max, def) { const n = parseInt(v, 10); return Number.isNaN(n) ? def : Math.max(min, Math.min(max, n)); }
   const check = (label) => { const i = el('input', { type: 'checkbox' }); return { i, row: el('label', {}, i, ' ' + label) }; };
-  function select_(items) { const s = el('select', {}, el('option', { value: -1, text: '' }), items.map((t, i) => el('option', { value: i, text: t }))); return s; }
+  /** A list to choose from; names: its items are data of the game, not words of the program */
+  function select_(items, names) { const s = el('select', names ? { class: 'notr' } : {}, el('option', { value: -1, text: '' }), items.map((t, i) => el('option', { value: i, text: t }))); return s; }
 
   // ---- Player search dialog
   let searchForm = null;
@@ -286,10 +291,10 @@
     // General
     F.name = el('input', { type: 'text' });
     F.age = range('Age:', 0, 100, [0, 0]);
-    F.nation = select_(db.nations.map((n) => n.ShortName));
+    F.nation = select_(db.nations.map((n) => n.ShortName), true);
     F.eu = check('EU National');
-    F.based = select_(db.nations.map((n) => n.ShortName));
-    F.division = select_(db.divisions.map((d) => d.Name));
+    F.based = select_(db.nations.map((n) => n.ShortName), true);
+    F.division = select_(db.divisions.map((d) => d.Name), true);
     const posDefs = [['goalkeeper', 'Goalkeeper'], ['defender', 'Defender'], ['midfielder', 'Midfielder'], ['attacker', 'Attacker'],
       ['sweeper', 'Sweeper'], ['defensiveMidfielder', 'Def. Midfielder'], ['attackingMidfielder', 'Att. Midfielder'],
       ['leftSide', 'Left Side'], ['central', 'Central'], ['rightSide', 'Right Side'], ['wingBack', 'Wing Back'], ['freeRole', 'Free Role']];
@@ -416,7 +421,7 @@
       ...db.nationalTeams.map((c, i) => ({ c, national: true, i })),
     ];
     const kind = el('select', { style: 'width:100%' }, el('option', { value: 'club', text: 'Clubs' }), el('option', { value: 'nat', text: 'National teams' }));
-    const sel = el('select', { size: 12, style: 'width:100%;min-width:260px' });
+    const sel = el('select', { class: 'notr', size: 12, style: 'width:100%;min-width:260px' });
     const eligible = el('input', { type: 'checkbox' });
     eligible.checked = db.kind === 'database';
     const eligibleRow = el('label', { class: 'frow' }, eligible, ' All players eligible by nationality (not only the called-up squad)');
@@ -571,12 +576,12 @@
     const fill = () => {
       const list = state.ticked;
       const top = host.scrollTop;
-      const table = el('div', { class: 'cmpTable', style: `grid-template-columns: 150px repeat(${list.length}, minmax(130px, 1fr))` });
+      const table = el('div', { class: 'cmpTable', style: `grid-template-columns: 165px repeat(${list.length}, minmax(130px, 1fr))` });
       table.append(el('div', { class: 'cmpHead' }));
       for (const s of list) {
         const name = C.nameText(s), club = s.ClubJob ? s.ClubJob.ShortName : '-';
         table.append(el('div', { class: 'cmpHead' },
-          el('div', { class: 'cmpName', title: name, text: name }), el('div', { class: 'cmpClub', title: club, text: club }),
+          el('div', { class: 'cmpName notr', title: name, text: name }), el('div', { class: 'cmpClub notr', title: club, text: club }),
           el('div', { class: 'cmpBtns' },
             el('button', { class: 'btn', type: 'button', onclick: () => showPlayer(s) }, 'Details'),
             el('button', { class: 'btn', type: 'button', onclick: () => { toggleTick(s); if (state.ticked.length < CMP.MIN) dlg.close(); else fill(); } }, 'Remove'))));
@@ -585,7 +590,7 @@
         table.append(el('div', { class: 'cmpGroup', text: g.title }));
         for (const r of g.rows) {
           table.append(el('div', { class: 'cmpLabel', text: r.label }));
-          for (const c of r.cells) table.append(el('div', { class: 'cmpCell' + (c.best ? ' best' : '') + (c.dim ? ' dim' : ''), title: c.text.length > 16 ? c.text : null, text: c.text }));
+          for (const c of r.cells) table.append(el('div', { class: 'cmpCell' + (c.best ? ' best' : '') + (c.dim ? ' dim' : '') + (r.data ? ' notr' : ''), text: c.text }));
         }
       }
       host.textContent = ''; host.append(table); host.scrollTop = top;
@@ -593,11 +598,11 @@
     };
     const title = () => `Compare ${state.ticked.length} Players`;
     fill();
-    const notes = ['Green = the best value. For Dirtiness and Injury Proneness the lowest is the best.', 'Grey = a role he does not play.'];
+    const notes = ['Green = the best value.', 'For Dirtiness and Injury Proneness the lowest is the best.', 'Grey = a role he does not play.'];
     if (state.db.kind === 'database') notes.push('A line with a random number (0, -1, -2) has no green.');
     dlg = openDialog(title(), host, [{ label: 'Close', def: true, value: 'ok' }], { onClose: () => $('grid').focus() });
     dlg.classList.add('cmpDlg');
-    dlg.querySelector('.dlgButtons').prepend(el('div', { class: 'cmpNote', text: notes.join(' ') }));
+    dlg.querySelector('.dlgButtons').prepend(el('div', { class: 'cmpNote' }, notes.map((t) => [el('span', { text: t }), ' '])));
   }
 
   // ---- Preferences
@@ -756,9 +761,9 @@
     }
     // ---- Transfer
     const trow = [['Availability', [k ? cm.transferStatusToStr(k.TransferStatus) : 'Unknown']], ['Value', [k ? money(st.Value) : '£0']]];
-    if (st.SecondNation) trow.push(['Second Nationality', [st.SecondNation.Nationality]]);
+    if (st.SecondNation) trow.push(['Second Nationality', [st.SecondNation.Nationality], true]);
     trow.push(['Future', [k && k.LeavingOnBosman ? `Leaving the club under the Bosman ruling on ${cm.cmDateToString(k.ContractExpires)}` : '-']]);
-    const info = (rows) => el('div', { class: 'pinfo' }, rows.map(([l, lines]) => [el('div', { class: 'il', text: l }), el('div', { class: 'iv' }, lines.map((x) => el('div', { text: x })))]));
+    const info = (rows) => el('div', { class: 'pinfo' }, rows.map(([l, lines, data]) => [el('div', { class: 'il', text: l }), el('div', { class: 'iv' + (data ? ' notr' : '') }, lines.map((x) => el('div', { text: x })))]));
 
     // ---- Report: abilities, position ratings and the role ratings (see Options > Role Rating Settings)
     const rc = roles.compute(st);
@@ -785,7 +790,7 @@
     const half = Math.ceil(imRows.length / 3);
     const inmatch = el('div', { class: 'im' },
       el('div', { class: 'pcols' }, [0, 1, 2].map((i) => el('div', { class: 'pcol' }, imRows.slice(i * half, (i + 1) * half)))),
-      el('div', { class: 'pk', style: 'margin-top:8px;opacity:.75' }, el('span', { text: state.db.kind === 'save'
+      el('div', { class: 'imNote' }, el('span', { text: state.db.kind === 'save'
         ? 'Shown value \u2192 value the match engine uses (model of agevak\u2019s TrueCMScout).'
         : 'A database holds only the shown values, so the in-match values need a saved game.' })));
     const panes = [['Profile', profile], ['Hidden', hidden], ['Report', report], ['In-Match', inmatch], ['Contract', info(crow)], ['Transfer', info(trow)]];
@@ -805,9 +810,9 @@
     const dlg = el('dialog', { class: 'playerDlg' });
     const close = el('button', { class: 'xbtn', type: 'button', tabindex: '-1', title: 'Close', onclick: () => dlg.close() }, '\u2715');
     dlg.append(
-      el('div', { class: 'ptitle' }, el('span', { text: title }), close),
+      el('div', { class: 'ptitle' }, el('span', { class: 'notr', text: title }), close),
       el('div', { class: 'pwin' },
-        el('div', { class: 'ppanel big' }, el('span', { text: caption }), slBtn),
+        el('div', { class: 'ppanel big' }, el('span', { class: 'notr', text: caption }), slBtn),
         el('div', { class: 'ppanel mid', text: born }),
         tabs, host,
         el('div', { class: 'ppanel pos', text: cm.fullPosition(p) })));
@@ -822,6 +827,19 @@
     try { localStorage.setItem('cmscout-theme', t); } catch (e) { /* ignore */ }
     api.setTheme(t);
     if (save) api.setSettings({ theme: t }).then((s) => { state.settings = s; });
+  }
+
+  /** 'en' (default) or 'el': the page at once, the menu through the main process, and the list again (its cells are written by tr) */
+  async function applyLang(l, save) {
+    l = l === 'el' ? 'el' : 'en';
+    window.I18N.set(l); api.setLang(l);
+    searchForm = null;   // it is kept when it is closed, in the language it had
+    if (save) {
+      const role = state.cols.find((c) => c.id === C.BEST_ROLE);
+      if (l === 'el' && role && role.width < 178) { role.width = 178; renderHeader(); }   // the Greek names of the roles are longer
+      state.settings = await api.setSettings({ lang: l, columns: state.cols });
+    }
+    if (state.db && state.sortCol >= 0) sortBy(state.sortCol, true); else renderRows(true);
   }
 
   async function showAbout() {
@@ -960,7 +978,7 @@
   }
 
   // ------------------------------------------------------------------ boot
-  window.__cmTest = { loadBytes, openDatabase, runPlayerSearch, showPlayerSearch, showPlayer, state, showPreferences, showRoleSettings, addToShortlist, removeFromShortlist, showShortlist, closeShortlist, activateTab, toggleTick, untickAll, showCompare, showAbout, applyTheme };
+  window.__cmTest = { loadBytes, openDatabase, runPlayerSearch, showPlayerSearch, showPlayer, state, showPreferences, showRoleSettings, addToShortlist, removeFromShortlist, showShortlist, closeShortlist, activateTab, toggleTick, untickAll, showCompare, showAbout, applyTheme, applyLang, showTeamSearch };
   $('tbOpen').addEventListener('click', openSave);
   $('tbSave').addEventListener('click', saveList);
   $('tbPSearch').addEventListener('click', showPlayerSearch);
@@ -969,11 +987,12 @@
   $('tbCompare').addEventListener('click', showCompare);
   $('btCompare').addEventListener('click', showCompare);
   $('btUntick').addEventListener('click', () => { untickAll(); $('grid').focus(); });
-  api.onMenu((a) => ({ open: openSave, openDatabase, save: saveList, preferences: showPreferences, roleSettings: showRoleSettings, playerSearch: showPlayerSearch, teamSearch: showTeamSearch, shortlist: showShortlist, compare: showCompare, about: showAbout, themeLight: () => applyTheme('light', true), themeDark: () => applyTheme('dark', true) }[a] || (() => {}))());
+  api.onMenu((a) => ({ open: openSave, openDatabase, save: saveList, preferences: showPreferences, roleSettings: showRoleSettings, playerSearch: showPlayerSearch, teamSearch: showTeamSearch, shortlist: showShortlist, compare: showCompare, about: showAbout, themeLight: () => applyTheme('light', true), themeDark: () => applyTheme('dark', true), langEn: () => applyLang('en', true), langEl: () => applyLang('el', true) }[a] || (() => {}))());
 
   (async () => {
     state.settings = await api.getSettings();
     applyTheme(state.settings.theme, false);
+    applyLang(state.settings.lang, false);
     const loc = api.locale();
     numLocale = loc;
     try { scout.setDecimalSeparator(new Intl.NumberFormat(loc).format(1.5).charAt(1) || '.'); } catch (e) { /* keep */ }

@@ -7,7 +7,7 @@ app.whenReady().then(async () => {
   win.webContents.on('console-message', (_e, lvl, msg) => console.log('[renderer]', msg));
   const { ipcMain } = require('electron');
   for (const ch of ['settings:get']) ipcMain.handle(ch, () => ({}));
-  ipcMain.handle('settings:set', (_e, p) => p); ipcMain.handle('message', () => true); ipcMain.handle('state', () => {});
+  ipcMain.handle('settings:set', (_e, p) => p); ipcMain.handle('message', () => true); ipcMain.handle('state', () => {}); ipcMain.handle('theme', () => {}); ipcMain.handle('lang', () => {});
   await win.loadFile(path.join(__dirname, '..', 'src', 'renderer', 'index.html'));
   const b64 = fs.readFileSync(process.env.SAV || '/tmp/test.sav').toString('base64');
   const js = (s) => win.webContents.executeJavaScript(s);

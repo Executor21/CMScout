@@ -8,7 +8,7 @@ app.whenReady().then(async () => {
   const win = new BrowserWindow({ width: 900, height: 500, show: true, webPreferences: { preload: path.join(__dirname, '..', 'preload.js'), sandbox: true } });
   ipcMain.handle('settings:get', () => settings);
   ipcMain.handle('settings:set', (_e, p) => (settings = { ...settings, ...p }));
-  ipcMain.handle('message', () => true); ipcMain.handle('state', () => {});
+  ipcMain.handle('message', () => true); ipcMain.handle('state', () => {}); ipcMain.handle('theme', () => {}); ipcMain.handle('lang', () => {});
   let dlgOpts = null;
   ipcMain.handle('save-dialog', (_e, o) => { dlgOpts = o; return out; });
   ipcMain.handle('write-file', (_e, { file, data }) => { fs.writeFileSync(file, Buffer.from(data)); return { ok: true }; });

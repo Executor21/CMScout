@@ -6,6 +6,7 @@
   - The ticks stay when you search again, so players of different searches and of the shortlist can be compared. Details opens the player's window, Remove takes him out.
   - For Dirtiness and Injury Proneness the lowest value is the best. In a database, a line with a random number (0, or a potential of -1 or -2) has no best value.
   - Also in the menu: Search > Compare Ticked Players (Ctrl+K).
+- **Greek.** Options > Language: English (default) or Ελληνικά, for the menu, the windows, the columns and the messages. It changes at once and is remembered. Names of players, clubs and nations stay as the game has them, and saved lists (.csv, .txt) stay in English.
 - About links to the new address of the project, github.com/Executor21/CM-Scout.
 - Built on cm0102-core 2.7.
 

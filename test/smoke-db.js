@@ -9,7 +9,7 @@ app.whenReady().then(async () => {
   win.webContents.on('console-message', (_e, lvl, msg) => console.log('[renderer]', msg));
   let saved = {};
   ipcMain.handle('settings:get', () => saved);
-  ipcMain.handle('settings:set', (_e, p) => { saved = { ...saved, ...p }; return saved; }); ipcMain.handle('state', () => {});
+  ipcMain.handle('settings:set', (_e, p) => { saved = { ...saved, ...p }; return saved; }); ipcMain.handle('state', () => {}); ipcMain.handle('theme', () => {}); ipcMain.handle('lang', () => {});
   const dir = process.argv[process.argv.length - 2].endsWith('.png') ? process.argv[process.argv.length - 3] : process.argv[process.argv.length - 2];
   ipcMain.handle('open-database', () => readDatabaseFolder(process.env.DB));
   await win.loadFile(path.join(__dirname, '..', 'src', 'renderer', 'index.html'));

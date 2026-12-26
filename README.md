@@ -26,6 +26,7 @@ CM Scout — εργαλείο scouting για το Championship Manager 01/02 (E
 
 ## Νέο στην 4.9
 - **Σύγκριση παικτών.** Τσεκάρεις 2 έως 5 παίκτες στη λίστα (κουτάκι, Ctrl+κλικ ή Space) και πατάς Compare: βγαίνουν δίπλα δίπλα, με πράσινο η καλύτερη τιμή κάθε γραμμής. Τα τσεκ μένουν και στην επόμενη αναζήτηση.
+- **Ελληνικά.** Options > Language. Τα κείμενα είναι στο `src/renderer/lang_el.js` και τα βάζει το `i18n.js`. Tests: `test/i18n.test.js`, `test/smoke-i18n.js` (παράθυρο).
 - `src/core/compare.js` = οι γραμμές και ο κανόνας της καλύτερης τιμής. Tests: `test/compare.test.js`, `test/smoke-compare.js` (παράθυρο).
 
 ## Νέο στην 4.2.1

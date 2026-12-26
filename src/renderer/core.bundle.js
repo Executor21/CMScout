@@ -8000,7 +8000,8 @@ var CM = (() => {
         const attrs = (list) => list.map(([label, f, onStaff, lower]) => number(label, (s) => onStaff ? s[f] : s.Player[f], lower));
         const general = [
           text("Position", (s) => F.fullPosition(s.Player)),
-          text("Nation", col(C.NATION)),
+          { ...text("Nation", col(C.NATION)), data: true },
+          // data of the game: not a word to translate
           text("Age", (s) => `${F.cmAge(gd, s.DateOfBirth)} (${F.cmDateToString(s.DateOfBirth)})`),
           text("Caps / Goals", (s) => `${s.IntApps} / ${s.IntGoals}`)
         ];
