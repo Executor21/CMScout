@@ -1,6 +1,6 @@
-# CM Scout 4.8 (Electron)
+# CM Scout 4.9 (Electron)
 
-CM Scout 4.0 — εργαλείο scouting για το Championship Manager 01/02 (Electron/JavaScript), εμπνευσμένο από το CM Scout 2.00 του Michael Nygreen και το CM Agent 1.0 του Aidan Chan.
+CM Scout — εργαλείο scouting για το Championship Manager 01/02 (Electron/JavaScript), εμπνευσμένο από το CM Scout 2.00 του Michael Nygreen και το CM Agent 1.0 του Aidan Chan.
 Διαβάζει saved games του Championship Manager 01/02 και γράφει λίστες `.pls` που **το CM 01/02 διαβάζει κατευθείαν** – δεν χρειάζεται πια το CMScout PLSFixer32.
 
 ## Τι έκανε ο PLSFixer (αποκωδικοποιημένο από το .exe)
@@ -10,7 +10,7 @@ CM Scout 4.0 — εργαλείο scouting για το Championship Manager 01/0
 3. σε κάθε εγγραφή παίκτη (45 bytes) στο offset +24: `CD 00 D1 07` (ημέρα 205, έτος 2001) και μηδενισμός των επόμενων 16 bytes
 4. τελευταίο block 186 bytes: αντικαθίσταται με το "interested" block (ή με `--keep-flag` μένει ως έχει) και το byte 170 του block γίνεται 0
 
-Υλοποίηση: `src/core/pls.js` (`applyFix`, και `writeList` που το εφαρμόζει αυτόματα).
+Υλοποίηση: `lib/cm0102-core/dist/src/scout/pls.js` (`applyFix`, και `writeList` που το εφαρμόζει αυτόματα).
 
 ## Εκτέλεση / build
     npm install
@@ -20,9 +20,13 @@ CM Scout 4.0 — εργαλείο scouting για το Championship Manager 01/0
     npm run dist32       # portable x32 στο dist/
 
 ## Δομή
-- `src/core/format.js`  μετατρέπει τους πίνακες του cm0102-core (save ή βάση) στις εγγραφές του CM Scout – `columns.js`, `search.js`, `scout.js`, `pls.js`, `writers.js`
-- `src/core/scoutWeights.js`, `columnDefs.js`, `plsTrailer.js` παράγονται από τον αρχικό Delphi κώδικα (`tools/`)
+- `lib/cm0102-core/` = η κοινή βιβλιοθήκη CM0102-Tools-Core (έκδοση 2.7): διάβασμα save και βάσεων, αναζήτηση, βαθμολογίες, `.pls`, `.csv`. Δεν αλλάζει εδώ, αντιγράφεται από εκεί (`node scripts/vendor.mjs <φάκελος του Scout> lib`)
+- `src/core/format.js` μετατρέπει τους πίνακες της βιβλιοθήκης στις εγγραφές του CM Scout, `columns.js` = οι στήλες, `compare.js` = η σύγκριση παικτών, `dbmatch.js` = παίκτες βάσης μέσα σε save
 - `src/renderer/` UI, `main.js` / `preload.js` Electron
+
+## Νέο στην 4.9
+- **Σύγκριση παικτών.** Τσεκάρεις 2 έως 5 παίκτες στη λίστα (κουτάκι, Ctrl+κλικ ή Space) και πατάς Compare: βγαίνουν δίπλα δίπλα, με πράσινο η καλύτερη τιμή κάθε γραμμής. Τα τσεκ μένουν και στην επόμενη αναζήτηση.
+- `src/core/compare.js` = οι γραμμές και ο κανόνας της καλύτερης τιμής. Tests: `test/compare.test.js`, `test/smoke-compare.js` (παράθυρο).
 
 ## Νέο στην 4.2.1
 - **Λίστα .pls από βάση.** Με ανοιχτή βάση, το Save → .pls ζητά ένα save νέου παιχνιδιού φτιαγμένο από αυτή τη βάση και γράφει τη λίστα γι' αυτό. Ένα save δεν κρατά τα νούμερα της βάσης (φορτώνει μόνο τα πρωταθλήματα που διάλεξες, με νέα σειρά και μετατοπισμένους πίνακες ονομάτων: ο ίδιος παίκτης είναι π.χ. staff 226 στη βάση και 0 στο save), οπότε οι παίκτες βρίσκονται στο save με όνομα, εθνικότητα και ημερομηνία γέννησης (η βάση έχει πραγματική ημερομηνία μόνο για τους πραγματικούς παίκτες· για τους γεννημένους από το παιχνίδι συγκρίνεται η ηλικία ±1). Όσοι δεν φορτώθηκαν σε εκείνο το παιχνίδι μένουν εκτός λίστας (το ξέρεις και το δέχτηκες). Μετά γράφει «X από Y παίκτες».

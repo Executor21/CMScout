@@ -1,7 +1,7 @@
 {
   "name": "cm-scout",
   "productName": "CM Scout",
-  "version": "4.8.0",
+  "version": "4.9.0",
   "description": "CM Scout - scouting tool for Championship Manager 01/02 saved games (inspired by CM Scout 2.00 by Michael Nygreen and CM Agent 1.0 by Aidan Chan)",
   "main": "main.js",
   "author": "Executor21",
@@ -9,7 +9,7 @@
   "scripts": {
     "bundle": "esbuild src/core/index.js --bundle --format=iife --global-name=CM --outfile=src/renderer/core.bundle.js",
     "start": "npm run bundle && electron .",
-    "test": "node --test test/core.test.js test/rolerating.test.js test/attributes.test.js test/database.test.js test/inmatch.test.js",
+    "test": "node --test test/core.test.js test/rolerating.test.js test/attributes.test.js test/database.test.js test/inmatch.test.js test/compare.test.js",
     "dist": "npm run bundle && electron-builder --win portable --x64",
     "dist:dir": "npm run bundle && electron-builder --win dir",
     "dist32": "npm run bundle && electron-builder --win portable --ia32",

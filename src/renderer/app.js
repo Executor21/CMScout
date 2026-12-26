@@ -1,14 +1,16 @@
 'use strict';
 (() => {
-  const { loadDatabase, dbmatch, inmatch: IM, columns: C, search: S, cm, scout, roles, pls, writers, encodeWindows1252 } = window.CM;
+  const { loadDatabase, dbmatch, inmatch: IM, columns: C, compare: CMP, search: S, cm, scout, roles, pls, writers, encodeWindows1252 } = window.CM;
   const api = window.api;
   const ROW_H = 18;
+  const TICK_W = 24;   // the column of tick boxes, always first
 
   const state = {
     db: null, rows: [], gameName: '', sortCol: -1, sortDir: 1, cols: [], settings: {}, selected: -1,
     criteria: S.defaultCriteria(), midText: '',
     // v3.2: two views share the grid. 'main' = search results, 'short' = shortlist tab.
     tab: 'main', shortlist: [],
+    ticked: [],   // the players ticked for Compare, in the order they were ticked
     views: {
       main: { rows: [], selected: -1, sortCol: -1, sortDir: 1, top: 0, mid: '' },
       short: { open: false, rows: [], selected: -1, sortCol: -1, sortDir: 1, top: 0 },
@@ -38,18 +40,19 @@
   }
   function showGauge(on) { $('gauge').hidden = !on; $('stMidText').style.visibility = on ? 'hidden' : 'visible'; if (!on) $('gaugeBar').style.width = '0'; }
   const setProgress = (p) => { $('gaugeBar').style.width = p + '%'; };
-  function updateMenuState() { api.setState({ hasDb: !!state.db, hasResults: state.rows.length > 0 }); $('tbSave').disabled = state.rows.length === 0; $('tbPSearch').disabled = $('tbTSearch').disabled = $('tbShort').disabled = !state.db; }
+  function updateMenuState() { api.setState({ hasDb: !!state.db, hasResults: state.rows.length > 0, canCompare: state.ticked.length >= CMP.MIN }); $('tbSave').disabled = state.rows.length === 0; $('tbPSearch').disabled = $('tbTSearch').disabled = $('tbShort').disabled = !state.db; updateTickBar(); }
 
   // ------------------------------------------------------------------ columns
   function defaultColState() { return C.INITIAL_COLUMNS.map((id) => ({ id, width: Math.round(C.defs[id][2] * 1.15) })); }
   function persistColumns() { api.setSettings({ columns: state.cols }); }
 
-  function totalWidth() { return state.cols.reduce((a, c) => a + c.width, 0); }
+  function totalWidth() { return state.cols.reduce((a, c) => a + c.width, TICK_W); }
   const isRight = (id) => C.defs[id][1] !== 1;
 
   function renderHeader() {
     const h = $('gridHeader');
     h.textContent = '';
+    h.append(el('div', { class: 'htick', title: 'Tick 2 to 5 players to compare them' }, '\u2713'));
     state.cols.forEach((c, idx) => {
       const cell = el('div', { class: 'hcell' + (isRight(c.id) ? ' right' : ''), title: C.defs[c.id][0] }, C.defs[c.id][0]);
       cell.style.width = c.width + 'px';
@@ -68,7 +71,7 @@
     ev.preventDefault();
     const startX = ev.clientX;
     let dragging = false, mark = null, pos = idx;
-    const cells = () => [...$('gridHeader').children];
+    const cells = () => [...$('gridHeader').querySelectorAll('.hcell')];
     const place = (x) => {
       const cs = cells();
       let p = cs.length;
@@ -107,7 +110,7 @@
     const startX = ev.clientX, startW = state.cols[idx].width;
     const move = (e) => {
       state.cols[idx].width = Math.max(24, startW + e.clientX - startX);
-      const cell = $('gridHeader').children[idx];
+      const cell = $('gridHeader').querySelectorAll('.hcell')[idx];
       cell.style.width = state.cols[idx].width + 'px';
       $('gridBody').style.width = totalWidth() + 'px';
       renderRows(true);
@@ -165,6 +168,10 @@
     for (let i = first; i <= last; i++) {
       const s = state.rows[i];
       const row = el('div', { class: 'row' + (i === state.selected ? ' sel' : ''), 'data-i': i });
+      const box = el('input', { type: 'checkbox', tabindex: '-1' });
+      box.checked = state.ticked.includes(s);
+      row.append(el('div', { class: 'tick' }, box));
+      if (box.checked) row.classList.add('ticked');
       for (const c of state.cols) {
         const cell = el('div', { class: 'cell' + (isRight(c.id) ? ' right' : '') }, C.getText(c.id, s, gd));
         cell.style.width = c.width + 'px';
@@ -208,8 +215,11 @@
     if (!r || ev.button !== 0) return;
     const i = Number(r.dataset.i);
     select(i, false); $('grid').focus();
+    if (ev.target.closest('.tick') || ev.ctrlKey) { ev.preventDefault(); toggleTick(state.rows[i]); return; }
     if (ev.detail >= 2) { ev.preventDefault(); showPlayer(state.rows[i]); }
   });
+  // the box itself never changes by the click: toggleTick draws it (a sixth player is not ticked)
+  $('gridRows').addEventListener('click', (ev) => { if (ev.target.closest('.tick')) ev.preventDefault(); });
   let typeBuf = '', typeTimer = null;
   $('grid').addEventListener('keydown', (ev) => {
     const page = Math.floor($('gridScroll').clientHeight / ROW_H) - 1;
@@ -224,6 +234,7 @@
     else if (ev.key === 'Home') { ev.preventDefault(); select(0); }
     else if (ev.key === 'End') { ev.preventDefault(); select(state.rows.length - 1); }
     else if (ev.key === 'Enter' && state.selected >= 0) showPlayer(state.rows[state.selected]);
+    else if (ev.key === ' ' && !typeBuf) { ev.preventDefault(); if (state.selected >= 0) toggleTick(state.rows[state.selected]); }
     else if (ev.key.length === 1 && !ev.ctrlKey && !ev.altKey && !ev.metaKey && state.db) {
       typeBuf += ev.key.toLowerCase(); clearTimeout(typeTimer); typeTimer = setTimeout(() => { typeBuf = ''; }, 1000);
       const gd = state.db.gameDate;
@@ -532,6 +543,63 @@
     renderTabs(); renderRows(true);
   }
 
+  // ------------------------------------------------------------------ compare players (4.9)
+  // The ticks stay through searches and tabs, so players of different searches can be compared. Another file clears them.
+  function toggleTick(st) {
+    if (!st || !st.Player) return;
+    const full = !state.ticked.includes(st) && state.ticked.length >= CMP.MAX;
+    if (!full) state.ticked = state.ticked.includes(st) ? state.ticked.filter((x) => x !== st) : [...state.ticked, st];
+    renderRows(true); updateMenuState();
+    if (full) $('tickInfo').textContent = `Compare takes up to ${CMP.MAX} players. Untick one first.`;
+  }
+  function untickAll() { state.ticked = []; renderRows(true); updateMenuState(); }
+  function updateTickBar() {
+    const n = state.ticked.length;
+    $('tickbar').hidden = !state.db;
+    $('tickInfo').textContent = n ? `${n} ticked: ${state.ticked.map((s) => C.nameText(s)).join(' \u00b7 ')}`
+      : `Tick ${CMP.MIN} to ${CMP.MAX} players (box, Ctrl+click or Space) to compare them. The ticks stay when you search again.`;
+    $('tickInfo').title = $('tickInfo').textContent;
+    $('btCompare').textContent = n ? `Compare (${n})` : 'Compare';
+    $('btCompare').disabled = $('tbCompare').disabled = n < CMP.MIN;
+    $('btUntick').disabled = !n;
+  }
+
+  function showCompare() {
+    if (!state.db || state.ticked.length < CMP.MIN || document.querySelector('dialog.cmpDlg')) return;
+    const host = el('div', { class: 'cmpHost' });
+    let dlg = null;
+    const fill = () => {
+      const list = state.ticked;
+      const top = host.scrollTop;
+      const table = el('div', { class: 'cmpTable', style: `grid-template-columns: 150px repeat(${list.length}, minmax(130px, 1fr))` });
+      table.append(el('div', { class: 'cmpHead' }));
+      for (const s of list) {
+        const name = C.nameText(s), club = s.ClubJob ? s.ClubJob.ShortName : '-';
+        table.append(el('div', { class: 'cmpHead' },
+          el('div', { class: 'cmpName', title: name, text: name }), el('div', { class: 'cmpClub', title: club, text: club }),
+          el('div', { class: 'cmpBtns' },
+            el('button', { class: 'btn', type: 'button', onclick: () => showPlayer(s) }, 'Details'),
+            el('button', { class: 'btn', type: 'button', onclick: () => { toggleTick(s); if (state.ticked.length < CMP.MIN) dlg.close(); else fill(); } }, 'Remove'))));
+      }
+      for (const g of CMP.groups(list, state.db, { money })) {
+        table.append(el('div', { class: 'cmpGroup', text: g.title }));
+        for (const r of g.rows) {
+          table.append(el('div', { class: 'cmpLabel', text: r.label }));
+          for (const c of r.cells) table.append(el('div', { class: 'cmpCell' + (c.best ? ' best' : '') + (c.dim ? ' dim' : ''), title: c.text.length > 16 ? c.text : null, text: c.text }));
+        }
+      }
+      host.textContent = ''; host.append(table); host.scrollTop = top;
+      if (dlg) dlg.querySelector('.dlgTitle').textContent = title();
+    };
+    const title = () => `Compare ${state.ticked.length} Players`;
+    fill();
+    const notes = ['Green = the best value. For Dirtiness and Injury Proneness the lowest is the best.', 'Grey = a role he does not play.'];
+    if (state.db.kind === 'database') notes.push('A line with a random number (0, -1, -2) has no green.');
+    dlg = openDialog(title(), host, [{ label: 'Close', def: true, value: 'ok' }], { onClose: () => $('grid').focus() });
+    dlg.classList.add('cmpDlg');
+    dlg.querySelector('.dlgButtons').prepend(el('div', { class: 'cmpNote', text: notes.join(' ') }));
+  }
+
   // ---- Preferences
   function showPreferences() {
     const s = state.settings;
@@ -763,7 +831,7 @@
       `Version ${version.replace(/\.0$/, '')}`, el('br'), el('br'),
       'A modern scouting and save game tool for Championship Manager 01/02.', el('br'), el('br'),
       'Free and open source software (MIT license): everyone can take the code.', el('br'),
-      el('a', { href: 'https://github.com/Executor21/CMScout', target: '_blank', text: 'github.com/Executor21/CMScout' }), el('br'), el('br'),
+      el('a', { href: 'https://github.com/Executor21/CM-Scout', target: '_blank', text: 'github.com/Executor21/CM-Scout' }), el('br'), el('br'),
       'Credits: Inspired by the original CM Scout 2.0 by Michael Nygreen and by CM Agent 1.0 by Aidan Chan.', el('br'), el('br'),
       '\u00a9 2026 Executor21'), [{ label: 'OK', def: true, value: 'ok' }]);
   }
@@ -813,7 +881,7 @@
 
   async function loadBytes(name, bytes, dbProfile) {
     activateTab('main');
-    state.db = null; state.rows = []; setRows([]); refreshShortlist(); updateMenuState();
+    state.db = null; state.rows = []; state.ticked = []; setRows([]); refreshShortlist(); updateMenuState();
     setStatus({ left: 'Clearing List', mid: '', right: '' });
     showGauge(true); setProgress(0);
     await tick();
@@ -892,13 +960,16 @@
   }
 
   // ------------------------------------------------------------------ boot
-  window.__cmTest = { loadBytes, openDatabase, runPlayerSearch, showPlayerSearch, showPlayer, state, showPreferences, showRoleSettings, addToShortlist, removeFromShortlist, showShortlist, closeShortlist, activateTab };
+  window.__cmTest = { loadBytes, openDatabase, runPlayerSearch, showPlayerSearch, showPlayer, state, showPreferences, showRoleSettings, addToShortlist, removeFromShortlist, showShortlist, closeShortlist, activateTab, toggleTick, untickAll, showCompare, showAbout, applyTheme };
   $('tbOpen').addEventListener('click', openSave);
   $('tbSave').addEventListener('click', saveList);
   $('tbPSearch').addEventListener('click', showPlayerSearch);
   $('tbTSearch').addEventListener('click', showTeamSearch);
   $('tbShort').addEventListener('click', showShortlist);
-  api.onMenu((a) => ({ open: openSave, openDatabase, save: saveList, preferences: showPreferences, roleSettings: showRoleSettings, playerSearch: showPlayerSearch, teamSearch: showTeamSearch, shortlist: showShortlist, about: showAbout, themeLight: () => applyTheme('light', true), themeDark: () => applyTheme('dark', true) }[a] || (() => {}))());
+  $('tbCompare').addEventListener('click', showCompare);
+  $('btCompare').addEventListener('click', showCompare);
+  $('btUntick').addEventListener('click', () => { untickAll(); $('grid').focus(); });
+  api.onMenu((a) => ({ open: openSave, openDatabase, save: saveList, preferences: showPreferences, roleSettings: showRoleSettings, playerSearch: showPlayerSearch, teamSearch: showTeamSearch, shortlist: showShortlist, compare: showCompare, about: showAbout, themeLight: () => applyTheme('light', true), themeDark: () => applyTheme('dark', true) }[a] || (() => {}))());
 
   (async () => {
     state.settings = await api.getSettings();

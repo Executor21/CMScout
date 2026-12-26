@@ -1,5 +1,14 @@
 # Changelog — CM Scout
 
+## 4.9
+- **Compare Players.** Tick 2 to 5 players in the list (the box in front of the name, Ctrl+click or Space) and press **Compare**: they stand side by side, with the best value of every line in green. A line under the toolbar says what to do and who is ticked.
+  - Lines: general, ability, attributes, hidden attributes, role ratings, scout ratings, and with a saved game also contract and in-match values.
+  - The ticks stay when you search again, so players of different searches and of the shortlist can be compared. Details opens the player's window, Remove takes him out.
+  - For Dirtiness and Injury Proneness the lowest value is the best. In a database, a line with a random number (0, or a potential of -1 or -2) has no best value.
+  - Also in the menu: Search > Compare Ticked Players (Ctrl+K).
+- About links to the new address of the project, github.com/Executor21/CM-Scout.
+- Built on cm0102-core 2.7.
+
 ## 4.8
 - **Player Search, Show Negative PA:** two boxes, -2 and -1, choose the players with a random potential ability; tick one or both. They are there only when a database is open: in a saved game the game has already given every player his number. The Potential Ability boxes go from 0 to 200 again.
   - Ticked with the range at 0 - 200: only these players. Ticked with another range (e.g. 150 - 200): the players of the range and these. Nothing ticked: a changed range leaves them out.

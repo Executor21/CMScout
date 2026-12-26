@@ -1,7 +1,10 @@
-# cm0102-core 1.5
+# cm0102-core 2.7
 
 Shared library for the CM Tools (Executor21): reads and writes the files of **Championship Manager 01/02** and
-**CM 01/02 Bosman Edition**. TypeScript, no runtime dependencies, no GUI.
+**CM 01/02 Bosman Edition**. TypeScript, no GUI.
+
+**Runtime dependencies:** the readers of saves and databases, the calculations and the exe code need none. The Excel import and
+export of `src/db` (`tableio.ts`, `fastxlsx.ts`, `fastxlsxwrite.ts`, `historyimport.ts`) need `exceljs` and `unzipper`.
 
 > **Ελληνικά, σύντομα:** κοινή βιβλιοθήκη για όλα τα εργαλεία. Διαβάζει και γράφει saves (.sav, συμπιεσμένα και μη)
 > και τη βάση (Data/*.dat) με ονόματα πεδίων από το schema.json του Bosman Edition, και έχει τους κοινούς υπολογισμούς
@@ -116,7 +119,7 @@ writes a report.
 - Values are checked against the range of their field type; a text must fit its field and use characters the game can
   show. A link value past its table is read as "no record" (`link()` gives -1) and left as it is (schema.json rule).
 - A Bosman save whose `bosman_schema.dat` names another schema version than the schema.json in use is refused.
-- Rows cannot be added or removed yet (counts in index.dat, links). That comes with the tools that need it.
+- Rows of clubs, stadiums and cities are removed with `db/deletes.ts`. Whoever adds or removes rows moves the links with `db/links.ts` (`moveAllLinks`), never with a list of its own.
 
 ## The rating rule (and a difference from CM Scout)
 

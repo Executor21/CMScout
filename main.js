@@ -39,6 +39,7 @@ function buildMenu() {
       { id: 'tsearch', label: '&Team Search…', accelerator: 'CmdOrCtrl+T', enabled: false, click: () => send('teamSearch') },
       { type: 'separator' },
       { id: 'shortlist', label: '&Shortlist', accelerator: 'CmdOrCtrl+L', enabled: false, click: () => send('shortlist') },
+      { id: 'compare', label: '&Compare Ticked Players…', accelerator: 'CmdOrCtrl+K', enabled: false, click: () => send('compare') },
     ] },
     { label: '&Help', submenu: [
       { label: '&About CM Scout', click: () => send('about') },
@@ -86,7 +87,7 @@ ipcMain.handle('state', (_e, st) => {
   const menu = Menu.getApplicationMenu();
   if (!menu) return;
   const set = (id, en) => { const it = menu.getMenuItemById(id); if (it) it.enabled = en; };
-  set('save', !!st.hasResults); set('psearch', !!st.hasDb); set('tsearch', !!st.hasDb); set('shortlist', !!st.hasDb);
+  set('save', !!st.hasResults); set('psearch', !!st.hasDb); set('tsearch', !!st.hasDb); set('shortlist', !!st.hasDb); set('compare', !!st.canCompare);
 });
 
 ipcMain.handle('open-save', async (_e, initialDir) => {

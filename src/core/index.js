@@ -6,6 +6,7 @@ module.exports = {
   roles: require('../../lib/cm0102-core/dist/src/scout/roleRating'),
   inmatch: require('../../lib/cm0102-core/dist/src/scout/inmatch'),
   columns: require('./columns'),
+  compare: require('./compare'),
   search: require('../../lib/cm0102-core/dist/src/scout/search'),
   pls: require('../../lib/cm0102-core/dist/src/scout/pls'),
   dbmatch: require('./dbmatch'),
